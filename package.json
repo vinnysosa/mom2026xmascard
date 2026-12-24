@@ -1,0 +1,14 @@
+{
+  "name": "mom2026xmascard",
+  "private": true,
+  "description": "Holiday card + Apps Script gift email (clasp)",
+  "scripts": {
+    "clasp:login": "clasp login",
+    "clasp:push": "cd google-apps-script && clasp push -f",
+    "clasp:deploy": "cd google-apps-script && clasp deploy --description \"Mom 2026 gift web app\"",
+    "clasp:status": "cd google-apps-script && clasp login --status"
+  },
+  "devDependencies": {
+    "@google/clasp": "^2.4.2"
+  }
+}

@@ -2,6 +2,33 @@
 
 Emails the Play gift **code** to the recipient via Gmail when Mom taps **Open my gift** on the card. The code never appears in the browser or in API JSON — only in the email.
 
+## Deploy with clasp (recommended)
+
+This folder is wired to Vinny’s existing Apps Script project via `.clasp.json`. From the repo root:
+
+```bash
+npm install
+npm run clasp:status   # must show logged in; if not, run `npm run clasp:login` once locally
+npm run clasp:push
+npm run clasp:deploy
+```
+
+Copy the **Web app** `/exec` URL from the deploy output (or **Deploy → Manage deployments** in the script editor) into root `config.js` → `giftReveal.url`.
+
+**One-time Script properties** (editor: **Project settings → Script properties**). Do **not** commit Mom’s real email to git — use the placeholder below in docs only; paste her real address in the Apps Script UI:
+
+| Property | Value |
+|----------|--------|
+| `SPREADSHEET_ID` | `1csr7ijCP4oBC-I8oo5D-YzP1JprBWISlqls91xj1zSA` |
+| `SHEET_NAME` | `Gift` |
+| `PASSCODE` | `1053` |
+| `RECIPIENT_EMAIL` | `mom@example.com` → replace in the UI with Mom’s inbox |
+| `GIFT_CODE` | *(leave empty if the code lives in sheet **Gift!A1**)* |
+
+Sheet **Gift!A1** should hold the real Play code (not the `REPLACE_WITH_REAL_PLAY_CODE` placeholder). Re-authorize Gmail send on first run after push.
+
+If `clasp push` fails with “You must run `clasp login`”, authenticate on your machine once (`clasp login`), then push again. Cloud agents cannot complete OAuth for your Google account.
+
 ## 1. Gift code storage (pick one)
 
 **Option A — Script property (simplest)**
