@@ -5,7 +5,7 @@ const CARD_CONFIG = {
   // giftReveal.url: deployed Apps Script /exec — validates passcode and emails the gift code (sendEmail).
   // Paste your /exec URL here (ignore placeholder text until deploy). See README + google-apps-script/README.md.
   giftReveal: {
-    url: "PASTE_APPS_SCRIPT_EXEC_URL_HERE",
+    url: "https://script.google.com/macros/s/AKfycby-l4naLjyHGBrQTEGzTDfTlmt4LEFoSGOr3U1MZWHJWN9gEizOO2dtq_VGBmlccagJrw/exec",
     usePasscode: true,
   },
   gift: {
