@@ -15,7 +15,7 @@
   const btnNext = document.getElementById("btn-next");
   const pageHint = document.getElementById("page-hint");
   const slidesViewport = document.getElementById("slides-viewport");
-  const snow = document.getElementById("snow");
+  const snowCanvas = document.getElementById("snow-canvas");
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const TRANSITION_MS = reduceMotion ? 20 : 920;
@@ -249,7 +249,7 @@
     el.className = "photo-placeholder";
     const title = quiet ? "" : slide.headline || "A photograph from this year";
     el.innerHTML = `
-      <div class="photo-placeholder-ornament" aria-hidden="true">✦</div>
+      <div class="photo-placeholder-ornament" aria-hidden="true">❄</div>
       ${title ? `<p class="photo-placeholder-title">${escapeHtml(title)}</p>` : ""}
       <p class="photo-placeholder-hint">This frame is waiting for the picture.</p>
     `;
@@ -289,6 +289,7 @@
         </div>
         <div class="envelope-body"></div>
         <div class="envelope-flap"></div>
+        <div class="envelope-ribbon"></div>
         <div class="envelope-seal"></div>
       `;
       const copy = document.createElement("div");
@@ -475,7 +476,7 @@
   function fireGiftConfetti() {
     if (giftConfettiFired || reduceMotion || typeof confetti !== "function") return;
     giftConfettiFired = true;
-    const colors = ["#d4b06a", "#f0d9a0", "#f6efe2", "#8f2a28"];
+    const colors = ["#c41e3a", "#1f6b45", "#c6a15b", "#ffffff"];
     confetti({
       particleCount: 70,
       spread: 62,
@@ -586,9 +587,9 @@
     const onLast = currentIndex >= slideElements.length - 1;
     btnBack.disabled = isTransitioning || currentIndex <= 0 || onCover;
     btnNext.disabled = isTransitioning || onCover || onLast;
-    btnNext.textContent = "Turn the page";
+    btnNext.textContent = "Continue";
     if (pageHint) {
-      pageHint.textContent = onLast ? "With love, always" : "Swipe, or turn the page";
+      pageHint.textContent = onLast ? "Merry Christmas, Mom" : "Swipe, or continue";
     }
   }
 
@@ -710,19 +711,76 @@
     });
   }
 
-  function sprinkleSnow() {
-    if (!snow || reduceMotion) return;
-    const count = window.innerWidth < 720 ? 16 : 26;
-    for (let i = 0; i < count; i++) {
-      const flake = document.createElement("span");
-      flake.className = "snowflake";
-      flake.style.left = `${Math.random() * 100}%`;
-      flake.style.opacity = String(0.25 + Math.random() * 0.5);
-      flake.style.width = flake.style.height = `${2 + Math.random() * 2.4}px`;
-      flake.style.animationDuration = `${11 + Math.random() * 12}s`;
-      flake.style.animationDelay = `${-Math.random() * 12}s`;
-      snow.appendChild(flake);
+  function startSnow() {
+    if (!snowCanvas || reduceMotion) return;
+    const ctx = snowCanvas.getContext("2d");
+    if (!ctx) return;
+
+    let width = 0;
+    let height = 0;
+    let flakes = [];
+    let raf = 0;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      snowCanvas.width = Math.floor(width * dpr);
+      snowCanvas.height = Math.floor(height * dpr);
+      snowCanvas.style.width = width + "px";
+      snowCanvas.style.height = height + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+
+    function makeFlakes() {
+      const count = width < 720 ? 96 : 150;
+      flakes = Array.from({ length: count }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: 1.1 + Math.random() * 3.4,
+        speed: 0.45 + Math.random() * 1.35,
+        drift: Math.random() * Math.PI * 2,
+        sway: 0.25 + Math.random() * 0.55,
+        opacity: 0.45 + Math.random() * 0.5,
+      }));
+    }
+
+    function tick() {
+      ctx.clearRect(0, 0, width, height);
+      for (const flake of flakes) {
+        flake.y += flake.speed;
+        flake.drift += 0.012;
+        flake.x += Math.sin(flake.drift) * flake.sway;
+        if (flake.y > height + 8) {
+          flake.y = -8;
+          flake.x = Math.random() * width;
+        }
+        if (flake.x > width + 8) flake.x = -8;
+        if (flake.x < -8) flake.x = width + 8;
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, flake.opacity + 0.15)})`;
+        ctx.shadowColor = "rgba(90, 130, 115, 0.45)";
+        ctx.shadowBlur = 5;
+        ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      raf = requestAnimationFrame(tick);
+    }
+
+    resize();
+    makeFlakes();
+    tick();
+    window.addEventListener("resize", () => {
+      resize();
+      makeFlakes();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf);
+      } else {
+        tick();
+      }
+    });
   }
 
   btnNext.addEventListener("click", goForward);
@@ -798,6 +856,6 @@
     { passive: true }
   );
 
-  sprinkleSnow();
+  startSnow();
   initGate();
 })();
