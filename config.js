@@ -1,5 +1,5 @@
 const CARD_CONFIG = {
-  passcode: null,
+  passcode: "1053",
   gift: {
     title: "3 Months of Gemini Pro",
     code: "XXXX-XXXX-XXXX-XXXX",
