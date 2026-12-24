@@ -76,11 +76,33 @@ function readGiftCode_() {
   return { code: code };
 }
 
+function readRecipient_() {
+  var props = PropertiesService.getScriptProperties();
+  var fromProperty = String(props.getProperty('RECIPIENT_EMAIL') || '').trim();
+  if (fromProperty) {
+    return fromProperty;
+  }
+
+  var spreadsheetId = props.getProperty('SPREADSHEET_ID');
+  if (!spreadsheetId) {
+    return '';
+  }
+
+  var sheetName = props.getProperty('SHEET_NAME') || 'Gift';
+  var ss = SpreadsheetApp.openById(spreadsheetId);
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    return '';
+  }
+
+  return String(sheet.getRange('B1').getDisplayValue() || '').trim();
+}
+
 function sendGiftEmail_(params) {
   var props = PropertiesService.getScriptProperties();
-  var recipient = String(props.getProperty('RECIPIENT_EMAIL') || '').trim();
+  var recipient = readRecipient_();
   if (!recipient) {
-    return { error: 'misconfigured', message: 'RECIPIENT_EMAIL not set' };
+    return { error: 'misconfigured', message: 'Set RECIPIENT_EMAIL or Gift!B1' };
   }
 
   var rateKey = 'gift_send_' + String(params.passcode || 'anon');

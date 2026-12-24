@@ -40,6 +40,7 @@ Set `GIFT_CODE` in Script properties to the real redeem code.
 1. Create a Google Sheet (e.g. **Mom 2026 Gift**).
 2. Add a tab named **Gift** (or set `SHEET_NAME`).
 3. Put the redeem code in **A1**.
+4. Optional **test inbox** in **B1** when `RECIPIENT_EMAIL` is unset (uses `SPREADSHEET_ID` + `SHEET_NAME`).
 4. Copy the spreadsheet ID from the URL:  
    `https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit`
 
