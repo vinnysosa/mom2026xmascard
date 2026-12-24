@@ -1,17 +1,18 @@
-# Gift reveal (Google Apps Script)
+# Gift email (Google Apps Script)
 
-Hosts the Play gift **code** in a private Google Sheet. The holiday card fetches it over HTTPS with a shared secret and/or passcode — nothing sensitive lives in the GitHub repo.
+Emails the Play gift **code** to the recipient via Gmail when Mom taps **Open my gift** on the card. The code never appears in the browser or in API JSON — only in the email.
 
-## 1. Create the sheet
+## 1. Gift code storage (pick one)
+
+**Option A — Script property (simplest)**
+
+Set `GIFT_CODE` in Script properties to the real redeem code.
+
+**Option B — Google Sheet**
 
 1. Create a Google Sheet (e.g. **Mom 2026 Gift**).
-2. Add a tab named **Gift** (or pick another name and set `SHEET_NAME` below).
-3. Row 1 (optional metadata; defaults match `config.js` if cells are empty):
-
-   | A1 (code) | B1 (title) | C1 (redeem URL) | D1 (helper note) |
-   |-----------|------------|-----------------|------------------|
-   | `XXXX-XXXX-XXXX-XXXX` | 3 Months of Gemini Pro | `https://play.google.com/redeem` | Redeem to your Google Play balance… |
-
+2. Add a tab named **Gift** (or set `SHEET_NAME`).
+3. Put the redeem code in **A1**.
 4. Copy the spreadsheet ID from the URL:  
    `https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit`
 
@@ -19,31 +20,32 @@ Hosts the Play gift **code** in a private Google Sheet. The holiday card fetches
 
 1. Go to [script.google.com](https://script.google.com) → **New project**.
 2. Paste the contents of `gift-reveal.gs` into `Code.gs`.
-3. **Project Settings** (gear) → note the script is bound or standalone; either works.
 
 ## 3. Script properties
 
-**Project Settings → Script properties** (or **File → Project properties → Script properties**):
+**Project Settings → Script properties**:
 
 | Property | Required | Example / notes |
 |----------|----------|------------------|
-| `SPREADSHEET_ID` | Yes | ID from the sheet URL |
-| `PASSCODE` | Yes (recommended) | e.g. `1053` — same value users enter at the card gate; **remove `passcode` from committed `config.js`** and rely on server validation |
-| `SHARED_SECRET` | No | Long random string; if set, requests must include `?secret=…` (do **not** commit this to git) |
+| `RECIPIENT_EMAIL` | Yes | `mom@example.com` — Mom's inbox for the gift email (**do not commit real addresses to git**) |
+| `GIFT_CODE` | Yes\* | Play redeem code (\*or use `SPREADSHEET_ID` + sheet **A1** instead) |
+| `PASSCODE` | Yes (recommended) | e.g. `1053` — gate passcode; keep `passcode: null` in committed `config.js` |
+| `SPREADSHEET_ID` | No | If set, code is read from sheet **A1** when `GIFT_CODE` is empty |
+| `SHARED_SECRET` | No | If set, requests must include `?secret=…` (do **not** commit to git) |
 | `SHEET_NAME` | No | Default `Gift` |
-| `CELL` | No | Default `A1` (code cell) |
+| `CELL` | No | Default `A1` |
+| `EMAIL_SUBJECT` | No | Default: `Your gift: 6 months of Google Gemini Pro` |
 
-**Passcode-only mode (recommended for the static card):** set `PASSCODE` only; leave `SHARED_SECRET` unset. The card sends `?passcode=…` from `sessionStorage` after the gate.
+**Passcode-only mode (recommended):** set `PASSCODE` and `RECIPIENT_EMAIL`; leave `SHARED_SECRET` unset. The card sends `?passcode=…` from `sessionStorage` after the gate.
 
-**Secret + optional passcode:** set both; client would need the secret in config (avoid for public repos).
+On first deploy, authorize **Gmail send** and spreadsheet access (if using a sheet).
 
 ## 4. Deploy as web app
 
 1. **Deploy → New deployment → Web app**
 2. **Execute as:** Me  
 3. **Who has access:** Anyone with the link *(or “Anyone” per your Workspace policy)*  
-4. Authorize when prompted (reads the spreadsheet).
-5. Copy the **Web app URL** ending in `/exec`.
+4. Copy the **Web app URL** ending in `/exec`.
 
 Paste that URL into `config.js`:
 
@@ -62,30 +64,24 @@ giftReveal: {
 |-------|---------|
 | `passcode` | Required in passcode-only mode; must match `PASSCODE` property |
 | `secret` | Required when `SHARED_SECRET` is set |
-| `validate=1` | Returns `{ "ok": true }` after auth — used by the card passcode gate without exposing the code |
-| `callback` | JSONP: wraps JSON as `callbackName({...})` if browser `fetch` hits CORS limits |
+| `validate=1` | Returns `{ "ok": true }` after auth — used by the passcode gate |
+| `send=1` | After auth, sends one email to `RECIPIENT_EMAIL` with the code; returns `{ "ok": true, "sent": true }` (**no code in response**) |
+| `callback` | JSONP if browser `fetch` hits CORS limits |
 
-Success body:
+Errors: `{ "error": "unauthorized" }`, `{ "error": "rate_limited" }`, `{ "error": "send_failed" }`, etc.
 
-```json
-{
-  "code": "…",
-  "title": "…",
-  "redeemUrl": "…",
-  "helperNote": "…"
-}
-```
+Responses never include the redeem code.
 
-Errors: `{ "error": "unauthorized" }` or `{ "error": "empty" }`, etc.
+Rate limit: at most one `send=1` per passcode per hour (Script cache).
 
 ## 6. CORS and the card
 
-Google Apps Script web apps do not always expose headers that allow `fetch` from `https://vinnysosa.github.io`. The card tries `fetch` first, then falls back to JSONP when `giftReveal.url` is set.
+The card tries `fetch` first, then JSONP when `giftReveal.url` is set.
 
-After deploy, open the gift slide on the live card once; if the code loads, you are done. If not, confirm the deployment URL and script properties.
+After deploy, open the gift slide, enter the passcode, tap **Open my gift**, and confirm the email arrives.
 
 ## 7. Security notes
 
-- Treat the passcode as a light lock (it is sent in the query string). It stops casual browsing; motivated users could still intercept it. For a family card this is usually enough.
-- Never commit real gift codes, `PASSCODE`, or `SHARED_SECRET` to git.
-- Rotate the code in the sheet if it leaks; redeploy is not required for sheet-only changes.
+- Treat the passcode as a light lock (sent in the query string). Fine for a family card.
+- Never commit real gift codes, recipient emails, `PASSCODE`, or `SHARED_SECRET` to git.
+- Rotate the code in Script properties or the sheet if it leaks; redeploy is not required for property/sheet-only changes.

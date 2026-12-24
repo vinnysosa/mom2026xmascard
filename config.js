@@ -2,18 +2,18 @@ const CARD_CONFIG = {
   // Client gate: set a string to validate locally before opening the card.
   // For production, prefer passcode: null and giftReveal + server validation (see README).
   passcode: null,
-  // Paste your deployed Apps Script /exec URL. Code lives in Google Sheet — not in git.
+  // giftReveal.url: deployed Apps Script /exec — validates passcode and emails the gift code (sendEmail).
+  // Paste your /exec URL here (ignore placeholder text until deploy). See README + google-apps-script/README.md.
   giftReveal: {
     url: "PASTE_APPS_SCRIPT_EXEC_URL_HERE",
     usePasscode: true,
   },
   gift: {
-    title: "3 Months of Gemini Pro",
+    successTitle: "6 months of Google Gemini Pro!",
+    successMessage: "Check your email for the gift card code!",
     redeemUrl: "https://play.google.com/redeem",
     helperNote:
-      "Redeem to your Google Play balance to apply toward your Google AI Pro / Google One plan.",
-    // code: omitted when giftReveal.url is configured; fallback only for local preview
-    code: "XXXX-XXXX-XXXX-XXXX",
+      "Redeem on Google Play to apply toward your Google AI Pro / Google One plan.",
   },
   slides: [
     {
@@ -83,7 +83,7 @@ const CARD_CONFIG = {
       transition: "flip-away",
       headline: "Making It Official for 2027",
       caption:
-        "You mentioned wishing you had a subscription for your favorite renovation buddy—so here's 3 months of Gemini Pro, on us!",
+        "You mentioned wishing you had a subscription for your favorite renovation buddy—so here's 6 months of Gemini Pro, on us!",
     },
   ],
 };
