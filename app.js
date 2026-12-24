@@ -19,7 +19,84 @@
   let isTransitioning = false;
   let coverOpened = false;
   let giftConfettiFired = false;
+  let giftRevealInFlight = false;
   const imageCache = new Map();
+  const PASSCODE_STORAGE_KEY = "cardPasscode";
+
+  function giftRevealConfig() {
+    const gr = CARD_CONFIG.giftReveal;
+    if (!gr || !gr.url || gr.url.includes("PASTE_APPS_SCRIPT")) return null;
+    return gr;
+  }
+
+  function buildRevealQuery(extra) {
+    const gr = giftRevealConfig();
+    const params = new URLSearchParams(extra || {});
+    if (!gr) return params;
+    if (gr.secret) {
+      params.set("secret", gr.secret);
+    }
+    if (gr.usePasscode) {
+      const pc = sessionStorage.getItem(PASSCODE_STORAGE_KEY);
+      if (pc) params.set("passcode", pc);
+    }
+    return params;
+  }
+
+  function fetchRevealJson(params) {
+    const gr = giftRevealConfig();
+    if (!gr) return Promise.reject(new Error("no gift reveal url"));
+    const url = `${gr.url}?${params.toString()}`;
+    return fetch(url).then(async (res) => {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok && !data.error) {
+        throw new Error("request failed");
+      }
+      return data;
+    });
+  }
+
+  function fetchRevealJsonp(params) {
+    const gr = giftRevealConfig();
+    if (!gr) return Promise.reject(new Error("no gift reveal url"));
+    const callbackName = `giftReveal_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    params.set("callback", callbackName);
+    const url = `${gr.url}?${params.toString()}`;
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error("jsonp timeout"));
+      }, 15000);
+      function cleanup() {
+        clearTimeout(timer);
+        delete window[callbackName];
+        script.remove();
+      }
+      window[callbackName] = (data) => {
+        cleanup();
+        resolve(data);
+      };
+      script.onerror = () => {
+        cleanup();
+        reject(new Error("jsonp failed"));
+      };
+      script.src = url;
+      document.head.appendChild(script);
+    });
+  }
+
+  function fetchGiftReveal(extraParams) {
+    const params = buildRevealQuery(extraParams);
+    return fetchRevealJson(params).catch(() => fetchRevealJsonp(new URLSearchParams(params)));
+  }
+
+  function validatePasscodeWithServer(passcode) {
+    const params = new URLSearchParams({ validate: "1", passcode: String(passcode) });
+    const gr = giftRevealConfig();
+    if (gr?.secret) params.set("secret", gr.secret);
+    return fetchRevealJson(params).catch(() => fetchRevealJsonp(params));
+  }
 
   function expandSlides(slides) {
     const out = [];
@@ -195,21 +272,28 @@
     } else if (slide.type === "gift") {
       el.classList.add("slide--gift");
       const gift = CARD_CONFIG.gift;
+      const useReveal = Boolean(giftRevealConfig());
+      const codeText = useReveal
+        ? "Loading your code…"
+        : escapeHtml(gift.code || "");
+      const codeClass = useReveal ? "gift-code gift-code--loading" : "gift-code";
+      const actionsClass = useReveal ? "gift-actions is-disabled" : "gift-actions";
       el.innerHTML = `
         <span class="gift-badge">Your gift</span>
         <h2 class="slide-headline">${escapeHtml(slide.headline)}</h2>
         <p class="slide-caption">${escapeHtml(slide.caption)}</p>
-        <p class="gift-title">${escapeHtml(gift.title)}</p>
+        <p class="gift-title" data-gift-title>${escapeHtml(gift.title)}</p>
         <div class="gift-code-wrap">
-          <code class="gift-code" id="gift-code-${index}">${escapeHtml(gift.code)}</code>
+          <code class="${codeClass}" id="gift-code-${index}" data-gift-code>${codeText}</code>
         </div>
-        <div class="gift-actions">
-          <button type="button" class="btn btn-secondary btn-copy" data-code="${escapeHtml(gift.code)}">Copy Code</button>
-          <a class="btn btn-primary" href="${escapeHtml(gift.redeemUrl)}" target="_blank" rel="noopener noreferrer">Redeem on Google Play</a>
+        <div class="${actionsClass}" data-gift-actions>
+          <button type="button" class="btn btn-secondary btn-copy" data-code="${useReveal ? "" : escapeHtml(gift.code || "")}" ${useReveal ? "disabled" : ""}>Copy Code</button>
+          <a class="btn btn-primary" data-gift-redeem href="${escapeHtml(gift.redeemUrl)}" target="_blank" rel="noopener noreferrer">Redeem on Google Play</a>
         </div>
-        <p class="gift-helper">${escapeHtml(gift.helperNote)}</p>
+        <p class="gift-helper" data-gift-helper>${escapeHtml(gift.helperNote)}</p>
       `;
       el.querySelector(".btn-copy").addEventListener("click", handleCopyCode);
+      el.dataset.giftLoaded = useReveal ? "pending" : "static";
     }
 
     return el;
@@ -226,9 +310,73 @@
     }, 750);
   }
 
+  function applyGiftPayload(slideEl, payload) {
+    if (payload.error || !payload.code) {
+      slideEl.dataset.giftLoaded = "error";
+      const codeEl = slideEl.querySelector("[data-gift-code]");
+      if (codeEl) {
+        codeEl.textContent =
+          payload.error === "unauthorized"
+            ? "Could not verify access. Return to the start and enter the passcode again."
+            : "Could not load your gift code. Try again in a moment.";
+        codeEl.classList.remove("gift-code--loading");
+        codeEl.classList.add("gift-code--error");
+      }
+      return;
+    }
+
+    slideEl.dataset.giftLoaded = "done";
+    const code = payload.code;
+    const title = payload.title || CARD_CONFIG.gift.title;
+    const redeemUrl = payload.redeemUrl || CARD_CONFIG.gift.redeemUrl;
+    const helperNote = payload.helperNote || CARD_CONFIG.gift.helperNote;
+
+    const titleEl = slideEl.querySelector("[data-gift-title]");
+    const codeEl = slideEl.querySelector("[data-gift-code]");
+    const helperEl = slideEl.querySelector("[data-gift-helper]");
+    const redeemEl = slideEl.querySelector("[data-gift-redeem]");
+    const actions = slideEl.querySelector("[data-gift-actions]");
+    const copyBtn = slideEl.querySelector(".btn-copy");
+
+    if (titleEl) titleEl.textContent = title;
+    if (codeEl) {
+      codeEl.textContent = code;
+      codeEl.classList.remove("gift-code--loading", "gift-code--error");
+    }
+    if (helperEl) helperEl.textContent = helperNote;
+    if (redeemEl) redeemEl.href = redeemUrl;
+    if (copyBtn) {
+      copyBtn.dataset.code = code;
+      copyBtn.disabled = false;
+    }
+    if (actions) actions.classList.remove("is-disabled");
+
+    fireGiftConfetti();
+  }
+
+  function loadGiftForActiveSlide() {
+    const slideEl = slideElements[currentIndex];
+    const slide = expandedSlides[currentIndex];
+    if (!slideEl || slide?.type !== "gift") return;
+    if (!giftRevealConfig()) return;
+    if (slideEl.dataset.giftLoaded === "done" || slideEl.dataset.giftLoaded === "error") return;
+    if (giftRevealInFlight) return;
+
+    giftRevealInFlight = true;
+    fetchGiftReveal()
+      .then((data) => applyGiftPayload(slideEl, data))
+      .catch(() => {
+        applyGiftPayload(slideEl, { error: "network" });
+      })
+      .finally(() => {
+        giftRevealInFlight = false;
+      });
+  }
+
   function handleCopyCode(e) {
     const btn = e.currentTarget;
-    const code = CARD_CONFIG.gift.code;
+    const code = btn.dataset.code || CARD_CONFIG.gift.code || "";
+    if (!code) return;
     const showCopied = () => {
       const prev = btn.textContent;
       btn.textContent = "Copied!";
@@ -372,7 +520,11 @@
       updateNavButtons();
       preloadAdjacent(currentIndex);
       if (expandedSlides[currentIndex]?.type === "gift") {
-        fireGiftConfetti();
+        if (giftRevealConfig()) {
+          loadGiftForActiveSlide();
+        } else {
+          fireGiftConfetti();
+        }
       }
       isTransitioning = false;
     };
@@ -423,25 +575,58 @@
     initSlides();
   }
 
+  function storePasscodeAndEnter(val) {
+    sessionStorage.setItem(PASSCODE_STORAGE_KEY, val);
+    gateError.classList.add("hidden");
+    showViewer();
+  }
+
   function initGate() {
-    if (CARD_CONFIG.passcode) {
-      gate.classList.remove("hidden");
-      gate.setAttribute("aria-hidden", "false");
-      viewer.classList.add("hidden");
-      gateForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const val = gateInput.value.trim();
-        if (val === String(CARD_CONFIG.passcode)) {
-          gateError.classList.add("hidden");
-          showViewer();
-        } else {
-          gateError.classList.remove("hidden");
-          gateInput.select();
-        }
-      });
-    } else {
+    const gr = giftRevealConfig();
+    const needsGate = Boolean(CARD_CONFIG.passcode) || (gr && gr.usePasscode);
+
+    if (!needsGate) {
       showViewer();
+      return;
     }
+
+    gate.classList.remove("hidden");
+    gate.setAttribute("aria-hidden", "false");
+    viewer.classList.add("hidden");
+
+    gateForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = gateInput.value.trim();
+      if (!val) {
+        gateError.classList.remove("hidden");
+        return;
+      }
+
+      if (CARD_CONFIG.passcode && val === String(CARD_CONFIG.passcode)) {
+        storePasscodeAndEnter(val);
+        return;
+      }
+
+      if (gr && gr.usePasscode && !CARD_CONFIG.passcode) {
+        validatePasscodeWithServer(val)
+          .then((data) => {
+            if (data && data.ok && !data.error) {
+              storePasscodeAndEnter(val);
+            } else {
+              gateError.classList.remove("hidden");
+              gateInput.select();
+            }
+          })
+          .catch(() => {
+            gateError.classList.remove("hidden");
+            gateInput.select();
+          });
+        return;
+      }
+
+      gateError.classList.remove("hidden");
+      gateInput.select();
+    });
   }
 
   btnNext.addEventListener("click", () => {

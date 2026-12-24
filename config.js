@@ -1,11 +1,19 @@
 const CARD_CONFIG = {
-  passcode: "1053",
+  // Client gate: set a string to validate locally before opening the card.
+  // For production, prefer passcode: null and giftReveal + server validation (see README).
+  passcode: null,
+  // Paste your deployed Apps Script /exec URL. Code lives in Google Sheet — not in git.
+  giftReveal: {
+    url: "PASTE_APPS_SCRIPT_EXEC_URL_HERE",
+    usePasscode: true,
+  },
   gift: {
     title: "3 Months of Gemini Pro",
-    code: "XXXX-XXXX-XXXX-XXXX",
     redeemUrl: "https://play.google.com/redeem",
     helperNote:
       "Redeem to your Google Play balance to apply toward your Google AI Pro / Google One plan.",
+    // code: omitted when giftReveal.url is configured; fallback only for local preview
+    code: "XXXX-XXXX-XXXX-XXXX",
   },
   slides: [
     {

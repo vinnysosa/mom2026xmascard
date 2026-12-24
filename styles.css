@@ -674,6 +674,28 @@ body {
   user-select: all;
 }
 
+.gift-code--loading {
+  color: var(--cream-muted);
+  font-family: var(--sans);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.gift-code--error {
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fecaca;
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  letter-spacing: 0;
+  user-select: none;
+}
+
+.gift-actions.is-disabled .btn,
+.gift-actions.is-disabled .btn-primary {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
 .gift-actions {
   display: flex;
   flex-direction: column;
