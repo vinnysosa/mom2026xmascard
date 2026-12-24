@@ -6,68 +6,76 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0f172a" />
-    <title>2026 With the Sosas</title>
+    <meta name="theme-color" content="#14110e" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>For Mom · Christmas 2026</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-  <div id="app" class="app">
-    <!-- Passcode gate -->
-    <section id="gate" class="gate hidden" aria-hidden="true">
-      <div class="gate-card">
-        <p class="gate-eyebrow">For family eyes only</p>
-        <h1 class="gate-title">2026 With the Sosas</h1>
-        <p class="gate-hint">Enter the passcode we sent you</p>
-        <form id="gate-form" class="gate-form" autocomplete="off">
-          <input
-            id="gate-input"
-            class="gate-input"
-            type="password"
-            inputmode="numeric"
-            autocomplete="off"
-            placeholder="Passcode"
-            aria-label="Passcode"
-          />
-          <p id="gate-error" class="gate-error hidden" role="alert">
-            That passcode didn&apos;t work. Try again?
-          </p>
-          <button type="submit" class="btn btn-primary btn-block">
-            Unlock card
+    <div class="night" aria-hidden="true">
+      <div class="night-glow night-glow--left"></div>
+      <div class="night-glow night-glow--right"></div>
+      <div class="snow" id="snow"></div>
+    </div>
+
+    <div id="app" class="app">
+      <section id="gate" class="gate hidden" aria-hidden="true">
+        <div class="gate-envelope">
+          <p class="gate-kicker">Christmas 2026</p>
+          <h1 class="gate-title">A card for Mom</h1>
+          <p class="gate-from">From Vinny and the family</p>
+          <p class="gate-hint">The number we sent you, so this stays just ours.</p>
+          <form id="gate-form" class="gate-form" autocomplete="off">
+            <label class="sr-only" for="gate-input">Family number</label>
+            <input
+              id="gate-input"
+              class="gate-input"
+              type="password"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="••••"
+              aria-label="Family number"
+            />
+            <p id="gate-error" class="gate-error hidden" role="alert">
+              That number didn’t open the card. Try once more?
+            </p>
+            <button type="submit" class="seal-btn" id="gate-submit">
+              Open the card
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <main id="viewer" class="viewer hidden" aria-hidden="true">
+        <div class="progress-bar" id="progress-bar" role="presentation"></div>
+
+        <div class="slides-viewport" id="slides-viewport">
+          <div class="slides-track" id="slides-track"></div>
+        </div>
+
+        <nav class="nav-controls" aria-label="Turn the pages">
+          <button type="button" id="btn-back" class="page-turn" disabled>
+            Earlier
           </button>
-        </form>
-      </div>
-    </section>
+          <p class="page-hint" id="page-hint">Swipe, or turn the page</p>
+          <button type="button" id="btn-next" class="page-turn page-turn--next">
+            Turn the page
+          </button>
+        </nav>
+      </main>
+    </div>
 
-    <!-- Story viewer -->
-    <main id="viewer" class="viewer hidden" aria-hidden="true">
-      <div class="progress-bar" id="progress-bar" role="presentation"></div>
-
-      <div class="slides-viewport" id="slides-viewport">
-        <div class="slides-track" id="slides-track"></div>
-      </div>
-
-      <nav class="nav-controls" aria-label="Slide navigation">
-        <button type="button" id="btn-back" class="nav-btn" disabled>
-          Back
-        </button>
-        <button type="button" id="btn-next" class="nav-btn nav-btn--primary">
-          Next
-        </button>
-      </nav>
-    </main>
-  </div>
-
-  <script src="config.js"></script>
-  <script
-    src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"
-    defer
-  ></script>
-  <script src="app.js" defer></script>
+    <script src="config.js"></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"
+      defer
+    ></script>
+    <script src="app.js" defer></script>
   </body>
 </html>

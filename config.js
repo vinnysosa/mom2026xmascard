@@ -2,6 +2,8 @@ const CARD_CONFIG = {
   // Client gate: set a string to validate locally before opening the card.
   // For production, prefer passcode: null and giftReveal + server validation (see README).
   passcode: null,
+  dedication: "For Mom",
+  fromLine: "From Vinny and the family",
   // giftReveal.url: deployed Apps Script /exec — validates passcode and emails the gift code (sendEmail).
   // Paste your /exec URL here (ignore placeholder text until deploy). See README + google-apps-script/README.md.
   giftReveal: {
@@ -83,7 +85,7 @@ const CARD_CONFIG = {
       transition: "flip-away",
       headline: "Making It Official for 2027",
       caption:
-        "You mentioned wishing you had a subscription for your favorite renovation buddy—so here's 6 months of Gemini Pro, on us!",
+        "You mentioned wishing you had a subscription for your favorite renovation buddy—so here's 6 months of Gemini Pro, on us.",
     },
   ],
 };

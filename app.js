@@ -1,27 +1,34 @@
 (function () {
-  const TRANSITION_MS = 520;
-  const SWIPE_THRESHOLD = 50;
+  const SWIPE_THRESHOLD = 46;
+  const REQUEST_MS = 10000;
+  const PASSCODE_STORAGE_KEY = "cardPasscode";
 
   const gate = document.getElementById("gate");
   const gateForm = document.getElementById("gate-form");
   const gateInput = document.getElementById("gate-input");
   const gateError = document.getElementById("gate-error");
+  const gateSubmit = document.getElementById("gate-submit");
   const viewer = document.getElementById("viewer");
   const progressBar = document.getElementById("progress-bar");
   const slidesTrack = document.getElementById("slides-track");
   const btnBack = document.getElementById("btn-back");
   const btnNext = document.getElementById("btn-next");
+  const pageHint = document.getElementById("page-hint");
   const slidesViewport = document.getElementById("slides-viewport");
+  const snow = document.getElementById("snow");
+
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const TRANSITION_MS = reduceMotion ? 20 : 920;
 
   let expandedSlides = [];
   let slideElements = [];
   let currentIndex = 0;
   let isTransitioning = false;
+  let transitionTimer = 0;
   let coverOpened = false;
   let giftConfettiFired = false;
   let giftRevealInFlight = false;
   const imageCache = new Map();
-  const PASSCODE_STORAGE_KEY = "cardPasscode";
 
   function giftRevealConfig() {
     const gr = CARD_CONFIG.giftReveal;
@@ -33,9 +40,7 @@
     const gr = giftRevealConfig();
     const params = new URLSearchParams(extra || {});
     if (!gr) return params;
-    if (gr.secret) {
-      params.set("secret", gr.secret);
-    }
+    if (gr.secret) params.set("secret", gr.secret);
     if (gr.usePasscode) {
       const pc = sessionStorage.getItem(PASSCODE_STORAGE_KEY);
       if (pc) params.set("passcode", pc);
@@ -43,17 +48,39 @@
     return params;
   }
 
+  function withTimeout(promise, ms) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout")), ms);
+      promise.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (err) => {
+          clearTimeout(timer);
+          reject(err);
+        }
+      );
+    });
+  }
+
   function fetchRevealJson(params) {
     const gr = giftRevealConfig();
     if (!gr) return Promise.reject(new Error("no gift reveal url"));
     const url = `${gr.url}?${params.toString()}`;
-    return fetch(url).then(async (res) => {
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok && !data.error) {
-        throw new Error("request failed");
-      }
-      return data;
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_MS);
+    return fetch(url, { signal: controller.signal, redirect: "follow" })
+      .then(async (res) => {
+        const text = await res.text();
+        if (text.trim().startsWith("<")) {
+          throw new Error("html response");
+        }
+        const data = JSON.parse(text);
+        if (!res.ok && !data.error) throw new Error("request failed");
+        return data;
+      })
+      .finally(() => clearTimeout(timer));
   }
 
   function fetchRevealJsonp(params) {
@@ -64,33 +91,51 @@
     const url = `${gr.url}?${params.toString()}`;
     return new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      const timer = setTimeout(() => {
-        cleanup();
-        reject(new Error("jsonp timeout"));
-      }, 15000);
+      let settled = false;
+      const timer = setTimeout(() => fail(new Error("jsonp timeout")), REQUEST_MS);
+
       function cleanup() {
         clearTimeout(timer);
         delete window[callbackName];
         script.remove();
       }
+
+      function fail(err) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      }
+
       window[callbackName] = (data) => {
+        if (settled) return;
+        settled = true;
         cleanup();
         resolve(data);
       };
-      script.onerror = () => {
-        cleanup();
-        reject(new Error("jsonp failed"));
+      script.onerror = () => fail(new Error("jsonp failed"));
+      script.onload = () => {
+        setTimeout(() => {
+          if (!settled) fail(new Error("jsonp empty"));
+        }, 350);
       };
       script.src = url;
       document.head.appendChild(script);
     });
   }
 
+  function requestReveal(params) {
+    const jsonpParams = new URLSearchParams(params);
+    return fetchRevealJsonp(jsonpParams).catch(() =>
+      fetchRevealJson(new URLSearchParams(params))
+    );
+  }
+
   function validatePasscodeWithServer(passcode) {
     const params = new URLSearchParams({ validate: "1", passcode: String(passcode) });
     const gr = giftRevealConfig();
     if (gr?.secret) params.set("secret", gr.secret);
-    return fetchRevealJson(params).catch(() => fetchRevealJsonp(params));
+    return withTimeout(requestReveal(params), REQUEST_MS + 500);
   }
 
   function expandSlides(slides) {
@@ -109,6 +154,7 @@
           type: "photo-full",
           transition: slide.transition,
           file: slide.file,
+          headline: slide.headline,
           _photoOnly: true,
         });
       } else {
@@ -144,13 +190,22 @@
       .replace(/"/g, "&quot;");
   }
 
+  function letterSheet(slide) {
+    let html = '<div class="letter-sheet">';
+    if (slide.stat) html += `<p class="slide-stat">${escapeHtml(slide.stat)}</p>`;
+    html += `<h2 class="slide-headline">${escapeHtml(slide.headline || "")}</h2>`;
+    if (slide.caption) html += `<p class="slide-caption">${escapeHtml(slide.caption)}</p>`;
+    html += "</div>";
+    return html;
+  }
+
   function createPhotoFrame(slide, opts = {}) {
-    const { overlay = false, fullBleed = false } = opts;
+    const { overlay = false } = opts;
     const frame = document.createElement("div");
-    frame.className = "photo-frame" + (fullBleed ? "" : "");
+    frame.className = "photo-frame";
     if (slide.file) {
       const img = document.createElement("img");
-      img.alt = slide.headline || slide.file;
+      img.alt = slide.headline || "A family photograph";
       img.decoding = "async";
       img.loading = "eager";
       img.src = imagePath(slide.file);
@@ -165,11 +220,13 @@
         "error",
         () => {
           img.remove();
-          frame.appendChild(createPlaceholder(slide.file));
+          frame.appendChild(createPlaceholder(slide, overlay));
         },
         { once: true }
       );
       frame.appendChild(img);
+    } else {
+      frame.appendChild(createPlaceholder(slide, overlay));
     }
 
     if (overlay && !slide._photoOnly) {
@@ -187,15 +244,28 @@
     return frame;
   }
 
-  function createPlaceholder(filename) {
+  function createPlaceholder(slide, quiet) {
     const el = document.createElement("div");
     el.className = "photo-placeholder";
+    const title = quiet ? "" : slide.headline || "A photograph from this year";
     el.innerHTML = `
-      <span class="photo-placeholder-icon" aria-hidden="true">📷</span>
-      <span class="photo-placeholder-name">${escapeHtml(filename)}</span>
-      <p class="photo-placeholder-hint">Add this image to <code>images/</code></p>
+      <div class="photo-placeholder-ornament" aria-hidden="true">✦</div>
+      ${title ? `<p class="photo-placeholder-title">${escapeHtml(title)}</p>` : ""}
+      <p class="photo-placeholder-hint">This frame is waiting for the picture.</p>
     `;
     return el;
+  }
+
+  function presentMarkup() {
+    return `
+      <div class="present" aria-hidden="true">
+        <div class="present-bow"></div>
+        <div class="present-lid"></div>
+        <div class="present-box"></div>
+        <div class="present-ribbon-v"></div>
+        <div class="present-ribbon-h"></div>
+      </div>
+    `;
   }
 
   function buildSlideElement(slide, index) {
@@ -206,25 +276,28 @@
 
     if (slide.type === "cover") {
       el.classList.add("slide--cover");
-      el.innerHTML = `<p class="cover-brand">2026 With the Sosas</p>`;
+      el.innerHTML = `<p class="cover-kicker">${escapeHtml(CARD_CONFIG.dedication || "For Mom")}</p>`;
       const env = document.createElement("div");
       env.className = "envelope";
       env.setAttribute("role", "button");
       env.setAttribute("tabindex", "0");
-      env.setAttribute("aria-label", "Open envelope");
+      env.setAttribute("aria-label", "Open the envelope");
       env.innerHTML = `
-        <div class="envelope-flap"></div>
-        <div class="envelope-body"></div>
+        <div class="envelope-back"></div>
         <div class="envelope-letter">
           <span class="envelope-letter-text">${escapeHtml(slide.headline)}</span>
         </div>
+        <div class="envelope-body"></div>
+        <div class="envelope-flap"></div>
+        <div class="envelope-seal"></div>
       `;
       const copy = document.createElement("div");
       copy.className = "cover-copy";
       copy.innerHTML = `
         <h2 class="slide-headline">${escapeHtml(slide.headline)}</h2>
         <p class="slide-caption">${escapeHtml(slide.caption)}</p>
-        <button type="button" class="btn btn-primary btn-open-card">Open Card</button>
+        <p class="cover-from">${escapeHtml(CARD_CONFIG.fromLine || "From Vinny and the family")}</p>
+        <button type="button" class="btn-open-card">Open Card</button>
       `;
       el.appendChild(env);
       el.appendChild(copy);
@@ -242,53 +315,40 @@
         }
       });
     } else if (slide.type === "typography" || slide.type === "text") {
-      el.classList.add(
-        slide.type === "text" ? "slide--text" : "slide--typography"
-      );
-      let html = "";
-      if (slide.stat) {
-        html += `<p class="slide-stat">${escapeHtml(slide.stat)}</p>`;
-      }
-      html += `<h2 class="slide-headline">${escapeHtml(slide.headline || "")}</h2>`;
-      if (slide.caption) {
-        html += `<p class="slide-caption">${escapeHtml(slide.caption)}</p>`;
-      }
-      el.innerHTML = html;
+      el.classList.add(slide.type === "text" ? "slide--text" : "slide--typography");
+      el.innerHTML = letterSheet(slide);
     } else if (slide.type === "photo" || slide.type === "photo-full") {
       el.classList.add("slide--photo");
       if (slide.type === "photo-full") el.classList.add("slide--photo-full");
       const overlay = slide.type === "photo" && slide.captionMode === "overlay";
-      el.appendChild(
-        createPhotoFrame(slide, {
-          overlay,
-          fullBleed: slide.type === "photo-full",
-        })
-      );
+      el.appendChild(createPhotoFrame(slide, { overlay }));
     } else if (slide.type === "gift") {
       el.classList.add("slide--gift");
       const gift = CARD_CONFIG.gift;
       el.innerHTML = `
-        <div class="gift-panel gift-panel--ready" data-gift-panel="ready">
-          <span class="gift-badge">Your gift</span>
-          <h2 class="slide-headline">${escapeHtml(slide.headline)}</h2>
-          <p class="slide-caption">${escapeHtml(slide.caption)}</p>
-          <div class="gift-open-wrap">
-            <button type="button" class="btn btn-primary btn-gift-open" data-gift-open>Open my gift</button>
+        <div class="gift-stage" data-gift-stage>
+          <div class="gift-panel gift-panel--ready" data-gift-panel="ready">
+            ${presentMarkup()}
+            <h2 class="slide-headline">${escapeHtml(slide.headline)}</h2>
+            <p class="slide-caption">${escapeHtml(slide.caption)}</p>
+            <div class="gift-open-wrap">
+              <button type="button" class="btn-gift-open" data-gift-open>Open my gift</button>
+            </div>
+            <p class="gift-error hidden" data-gift-error role="alert"></p>
           </div>
-          <p class="gift-error hidden" data-gift-error role="alert"></p>
-        </div>
-        <div class="gift-panel gift-panel--success hidden" data-gift-panel="success" aria-hidden="true">
-          <span class="gift-badge gift-badge--success" aria-hidden="true">✓</span>
-          <h2 class="gift-success-title">${escapeHtml(gift.successTitle)}</h2>
-          <p class="gift-success-message">${escapeHtml(gift.successMessage)}</p>
-          <p class="gift-helper">
-            ${escapeHtml(gift.helperNote)}
-            <a href="${escapeHtml(gift.redeemUrl)}" target="_blank" rel="noopener noreferrer">play.google.com/redeem</a>
-          </p>
+          <div class="gift-panel gift-panel--success hidden" data-gift-panel="success" aria-hidden="true">
+            <p class="gift-success-kicker">For you, Mom</p>
+            ${presentMarkup()}
+            <h2 class="gift-success-title">${escapeHtml(gift.successTitle)}</h2>
+            <p class="gift-success-message">${escapeHtml(gift.successMessage)}</p>
+            <p class="gift-helper">
+              ${escapeHtml(gift.helperNote)}
+              <a href="${escapeHtml(gift.redeemUrl)}" target="_blank" rel="noopener noreferrer">play.google.com/redeem</a>
+            </p>
+          </div>
         </div>
       `;
-      const openBtn = el.querySelector("[data-gift-open]");
-      openBtn.addEventListener("click", () => handleOpenGift(el));
+      el.querySelector("[data-gift-open]").addEventListener("click", () => handleOpenGift(el));
       el.dataset.giftState = "ready";
     }
 
@@ -298,30 +358,33 @@
   function openEnvelope(slideEl, envelopeEl) {
     if (coverOpened || isTransitioning) return;
     envelopeEl.classList.add("is-opening");
-    setTimeout(() => envelopeEl.classList.add("is-open"), 400);
+    const flapWait = reduceMotion ? 20 : 700;
+    const turnWait = reduceMotion ? 40 : 1450;
+    setTimeout(() => envelopeEl.classList.add("is-open"), flapWait);
     coverOpened = true;
-    updateNavVisibility();
+    updateChrome();
     setTimeout(() => {
-      if (currentIndex === 0) goTo(1, "forward");
-    }, 750);
+      if (currentIndex === 0) goTo(1);
+    }, turnWait);
   }
 
   function giftErrorMessage(payload) {
     const err = payload?.error;
     if (err === "unauthorized") {
-      return "Could not verify access. Return to the start and enter the passcode again.";
+      return "We couldn’t confirm this card. Go back and enter the family number again.";
     }
     if (err === "rate_limited") {
-      return payload.message || "Please wait a bit before trying again.";
+      return payload.message || "The gift is already on its way. Check your email in a moment.";
     }
     if (err === "send_failed" || err === "misconfigured" || err === "empty") {
-      return payload.message || "Could not send your gift email. Please try again.";
+      return "We couldn’t send the gift just now. Try once more in a little while.";
     }
-    return "Could not send your gift email. Please try again.";
+    return "We couldn’t send the gift just now. Try once more?";
   }
 
   function showGiftReadyState(slideEl) {
     slideEl.dataset.giftState = "ready";
+    slideEl.querySelector("[data-gift-stage]")?.classList.remove("is-unwrapping", "is-open");
     slideEl.querySelector("[data-gift-panel=ready]")?.classList.remove("hidden");
     const successPanel = slideEl.querySelector("[data-gift-panel=success]");
     if (successPanel) {
@@ -340,6 +403,8 @@
 
   function showGiftSuccessState(slideEl) {
     slideEl.dataset.giftState = "sent";
+    const stage = slideEl.querySelector("[data-gift-stage]");
+    stage?.classList.add("is-unwrapping", "is-open");
     slideEl.querySelector("[data-gift-panel='ready']")?.classList.add("hidden");
     const successPanel = slideEl.querySelector("[data-gift-panel='success']");
     if (successPanel) {
@@ -350,6 +415,7 @@
   }
 
   function showGiftError(slideEl, message) {
+    slideEl.querySelector("[data-gift-stage]")?.classList.remove("is-unwrapping", "is-open");
     const errEl = slideEl.querySelector("[data-gift-error]");
     if (errEl) {
       errEl.textContent = message;
@@ -365,7 +431,7 @@
 
   function sendGiftEmail() {
     const params = buildRevealQuery({ send: "1" });
-    return fetchRevealJson(params).catch(() => fetchRevealJsonp(new URLSearchParams(params)));
+    return withTimeout(requestReveal(params), REQUEST_MS + 500);
   }
 
   function handleOpenGift(slideEl) {
@@ -374,7 +440,9 @@
 
     const btn = slideEl.querySelector("[data-gift-open]");
     const errEl = slideEl.querySelector("[data-gift-error]");
+    const stage = slideEl.querySelector("[data-gift-stage]");
     if (errEl) errEl.classList.add("hidden");
+    stage?.classList.add("is-unwrapping");
 
     if (!giftRevealConfig()) {
       showGiftSuccessState(slideEl);
@@ -385,7 +453,7 @@
     if (btn) {
       btn.disabled = true;
       btn.classList.add("is-loading");
-      btn.textContent = "Sending…";
+      btn.textContent = "Unwrapping…";
     }
 
     sendGiftEmail()
@@ -405,31 +473,18 @@
   }
 
   function fireGiftConfetti() {
-    if (giftConfettiFired || typeof confetti !== "function") return;
+    if (giftConfettiFired || reduceMotion || typeof confetti !== "function") return;
     giftConfettiFired = true;
-    const colors = ["#eab308", "#facc15", "#0f172a", "#fafaf9"];
+    const colors = ["#d4b06a", "#f0d9a0", "#f6efe2", "#8f2a28"];
     confetti({
-      particleCount: 120,
-      spread: 70,
-      origin: { y: 0.55 },
+      particleCount: 70,
+      spread: 62,
+      startVelocity: 28,
+      gravity: 0.7,
+      ticks: 220,
+      origin: { y: 0.58 },
       colors,
     });
-    setTimeout(() => {
-      confetti({
-        particleCount: 60,
-        angle: 60,
-        spread: 55,
-        origin: { x: 0 },
-        colors,
-      });
-      confetti({
-        particleCount: 60,
-        angle: 120,
-        spread: 55,
-        origin: { x: 1 },
-        colors,
-      });
-    }, 200);
   }
 
   function buildProgressBar(count) {
@@ -437,7 +492,6 @@
     for (let i = 0; i < count; i++) {
       const seg = document.createElement("div");
       seg.className = "progress-segment";
-      seg.innerHTML = '<div class="progress-fill"></div>';
       progressBar.appendChild(seg);
     }
   }
@@ -452,19 +506,36 @@
 
   function transitionName(slide, direction) {
     const t = slide?.transition || "fade";
-    const valid = [
-      "fade",
-      "slide-down",
-      "slide-up",
-      "slide-left",
-      "slide-right",
-      "flip-away",
-    ];
+    const valid = ["fade", "slide-down", "slide-up", "slide-left", "slide-right", "flip-away"];
     const name = valid.includes(t) ? t : "fade";
     return direction === "enter" ? `enter-${name}` : `exit-${name}`;
   }
 
-  function goTo(targetIndex, direction) {
+  const TRANSITION_CLASSES = [
+    "exit-fade",
+    "exit-slide-down",
+    "exit-slide-up",
+    "exit-slide-left",
+    "exit-slide-right",
+    "exit-flip-away",
+    "enter-fade",
+    "enter-slide-down",
+    "enter-slide-up",
+    "enter-slide-left",
+    "enter-slide-right",
+    "enter-flip-away",
+  ];
+
+  function unlockTransition() {
+    isTransitioning = false;
+    if (transitionTimer) {
+      clearTimeout(transitionTimer);
+      transitionTimer = 0;
+    }
+    updateChrome();
+  }
+
+  function goTo(targetIndex) {
     if (
       isTransitioning ||
       targetIndex < 0 ||
@@ -473,11 +544,11 @@
     ) {
       return;
     }
-    if (currentIndex === 0 && !coverOpened && targetIndex > 0) {
-      return;
-    }
+    if (currentIndex === 0 && !coverOpened && targetIndex > 0) return;
 
     isTransitioning = true;
+    updateChrome();
+
     const outgoing = slideElements[currentIndex];
     const incoming = slideElements[targetIndex];
     const outSlide = expandedSlides[currentIndex];
@@ -493,48 +564,57 @@
     incoming.setAttribute("aria-hidden", "false");
 
     const finish = () => {
-      outgoing.classList.remove("is-exiting");
-      [
-        "exit-fade",
-        "exit-slide-down",
-        "exit-slide-up",
-        "exit-slide-left",
-        "exit-slide-right",
-        "exit-flip-away",
-        "enter-fade",
-        "enter-slide-down",
-        "enter-slide-up",
-        "enter-slide-left",
-        "enter-slide-right",
-        "enter-flip-away",
-      ].forEach((c) => {
-        outgoing.classList.remove(c);
-        incoming.classList.remove(c);
-      });
-      currentIndex = targetIndex;
-      updateProgressBar(currentIndex);
-      updateNavButtons();
-      preloadAdjacent(currentIndex);
-      isTransitioning = false;
+      try {
+        outgoing.classList.remove("is-exiting");
+        TRANSITION_CLASSES.forEach((c) => {
+          outgoing.classList.remove(c);
+          incoming.classList.remove(c);
+        });
+        currentIndex = targetIndex;
+        updateProgressBar(currentIndex);
+        preloadAdjacent(currentIndex);
+      } finally {
+        unlockTransition();
+      }
     };
 
-    setTimeout(finish, TRANSITION_MS);
+    transitionTimer = setTimeout(finish, TRANSITION_MS);
   }
 
   function updateNavButtons() {
-    btnBack.disabled = currentIndex <= 0 || isTransitioning;
     const onCover = currentIndex === 0 && !coverOpened;
     const onLast = currentIndex >= slideElements.length - 1;
-    btnNext.disabled = isTransitioning || onCover;
-    btnNext.textContent = onLast ? "Done" : "Next";
-    updateNavVisibility();
+    btnBack.disabled = isTransitioning || currentIndex <= 0 || onCover;
+    btnNext.disabled = isTransitioning || onCover || onLast;
+    btnNext.textContent = "Turn the page";
+    if (pageHint) {
+      pageHint.textContent = onLast ? "With love, always" : "Swipe, or turn the page";
+    }
   }
 
-  function updateNavVisibility() {
-    const hide = currentIndex === 0 && !coverOpened;
-    document.querySelector(".nav-controls").style.visibility = hide
-      ? "hidden"
-      : "visible";
+  function updateChrome() {
+    const onCover = currentIndex === 0 && !coverOpened;
+    viewer.classList.toggle("is-cover", onCover);
+    updateNavButtons();
+  }
+
+  function canTurnPages() {
+    if (viewer.classList.contains("hidden")) return false;
+    if (isTransitioning) return false;
+    if (currentIndex === 0 && !coverOpened) return false;
+    const giftSlide = slideElements[currentIndex];
+    if (giftSlide?.dataset.giftState === "ready" && giftRevealInFlight) return false;
+    return true;
+  }
+
+  function goForward() {
+    if (!canTurnPages()) return;
+    if (currentIndex < slideElements.length - 1) goTo(currentIndex + 1);
+  }
+
+  function goBack() {
+    if (!canTurnPages()) return;
+    if (currentIndex > 0) goTo(currentIndex - 1);
   }
 
   function initSlides() {
@@ -551,8 +631,10 @@
       if (slide.file) preloadImage(slide.file);
       return el;
     });
+    currentIndex = 0;
+    coverOpened = false;
     updateProgressBar(0);
-    updateNavButtons();
+    updateChrome();
     preloadAdjacent(0);
   }
 
@@ -568,6 +650,11 @@
     sessionStorage.setItem(PASSCODE_STORAGE_KEY, val);
     gateError.classList.add("hidden");
     showViewer();
+  }
+
+  function setGateBusy(busy) {
+    gateSubmit.disabled = busy;
+    gateSubmit.textContent = busy ? "Opening…" : "Open the card";
   }
 
   function initGate() {
@@ -597,6 +684,8 @@
       }
 
       if (gr && gr.usePasscode && !CARD_CONFIG.passcode) {
+        setGateBusy(true);
+        gateError.classList.add("hidden");
         validatePasscodeWithServer(val)
           .then((data) => {
             if (data && data.ok && !data.error) {
@@ -607,9 +696,12 @@
             }
           })
           .catch(() => {
+            gateError.textContent =
+              "The card couldn’t be opened just now. Try that number once more?";
             gateError.classList.remove("hidden");
             gateInput.select();
-          });
+          })
+          .finally(() => setGateBusy(false));
         return;
       }
 
@@ -618,35 +710,53 @@
     });
   }
 
-  btnNext.addEventListener("click", () => {
-    if (currentIndex < slideElements.length - 1) {
-      goTo(currentIndex + 1, "forward");
+  function sprinkleSnow() {
+    if (!snow || reduceMotion) return;
+    const count = window.innerWidth < 720 ? 16 : 26;
+    for (let i = 0; i < count; i++) {
+      const flake = document.createElement("span");
+      flake.className = "snowflake";
+      flake.style.left = `${Math.random() * 100}%`;
+      flake.style.opacity = String(0.25 + Math.random() * 0.5);
+      flake.style.width = flake.style.height = `${2 + Math.random() * 2.4}px`;
+      flake.style.animationDuration = `${11 + Math.random() * 12}s`;
+      flake.style.animationDelay = `${-Math.random() * 12}s`;
+      snow.appendChild(flake);
     }
-  });
+  }
 
-  btnBack.addEventListener("click", () => {
-    if (currentIndex > 0) {
-      goTo(currentIndex - 1, "backward");
-    }
-  });
+  btnNext.addEventListener("click", goForward);
+  btnBack.addEventListener("click", goBack);
 
   document.addEventListener("keydown", (e) => {
     if (viewer.classList.contains("hidden")) return;
-    if (e.key === "ArrowRight" || e.key === " ") {
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (e.key === "ArrowRight") {
       e.preventDefault();
-      if (currentIndex < slideElements.length - 1) {
-        goTo(currentIndex + 1, "forward");
-      }
+      goForward();
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      if (currentIndex > 0) {
-        goTo(currentIndex - 1, "backward");
-      }
+      goBack();
     }
+  });
+
+  slidesViewport.addEventListener("click", (e) => {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    if (!canTurnPages()) return;
+    if (e.target.closest("button, a, input")) return;
+    const rect = slidesViewport.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    if (x > rect.width * 0.62) goForward();
+    else if (x < rect.width * 0.28) goBack();
   });
 
   let touchStartX = 0;
   let touchStartY = 0;
+  let suppressClick = false;
 
   slidesViewport.addEventListener(
     "touchstart",
@@ -659,20 +769,35 @@
   );
 
   slidesViewport.addEventListener(
+    "touchmove",
+    (e) => {
+      if (e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - touchStartX;
+      const dy = e.touches[0].clientY - touchStartY;
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
+  slidesViewport.addEventListener(
     "touchend",
     (e) => {
       if (e.changedTouches.length !== 1) return;
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) < SWIPE_THRESHOLD || Math.abs(dx) < Math.abs(dy)) return;
-      if (dx < 0 && currentIndex < slideElements.length - 1) {
-        goTo(currentIndex + 1, "forward");
-      } else if (dx > 0 && currentIndex > 0) {
-        goTo(currentIndex - 1, "backward");
-      }
+      suppressClick = true;
+      setTimeout(() => {
+        suppressClick = false;
+      }, 400);
+      if (dx < 0) goForward();
+      else goBack();
     },
     { passive: true }
   );
 
+  sprinkleSnow();
   initGate();
 })();
