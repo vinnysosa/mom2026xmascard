@@ -20,7 +20,7 @@ Open the URL printed in the terminal. On the gift slide, **Open my gift** shows 
 
 Do **not** commit the real Play gift code or Mom's email. Apps Script sends the code by email when she taps **Open my gift**:
 
-1. Follow **[google-apps-script/README.md](google-apps-script/README.md)** — set Script Properties (`RECIPIENT_EMAIL`, `GIFT_CODE` or `SPREADSHEET_ID`, `PASSCODE=1053`), deploy the web app, copy the `/exec` URL.
+1. Follow **[google-apps-script/README.md](google-apps-script/README.md)** — `npm install`, `clasp login` (once), `npm run clasp:push` + `clasp:deploy`, set Script properties, copy the `/exec` URL into `config.js`.
 2. In `config.js`, set `giftReveal.url` to that URL and keep `usePasscode: true`.
 3. Leave `passcode: null` in `config.js` so the passcode lives only in Apps Script; the card validates the gate with `validate=1` and stores the value in `sessionStorage` for `send=1`.
 
