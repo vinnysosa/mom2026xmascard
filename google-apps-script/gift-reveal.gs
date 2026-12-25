@@ -49,21 +49,33 @@ function authorize_(params) {
   return { ok: true };
 }
 
+function isHttpUrl_(value) {
+  return /^https?:\/\/\S+$/i.test(String(value || '').trim());
+}
+
+function escapeHtml_(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function readGiftUrl_() {
   var props = PropertiesService.getScriptProperties();
   var fromUrl = String(props.getProperty('GIFT_URL') || '').trim();
-  if (fromUrl) {
+  if (isHttpUrl_(fromUrl)) {
     return { url: fromUrl };
   }
 
   var fromCode = String(props.getProperty('GIFT_CODE') || '').trim();
-  if (fromCode) {
+  if (isHttpUrl_(fromCode)) {
     return { url: fromCode };
   }
 
   var spreadsheetId = props.getProperty('SPREADSHEET_ID');
   if (!spreadsheetId) {
-    return { error: 'misconfigured', message: 'Set GIFT_URL or GIFT_CODE' };
+    return { error: 'misconfigured', message: 'Set GIFT_URL in Script Properties' };
   }
 
   var sheetName = props.getProperty('SHEET_NAME') || 'Gift';
@@ -75,8 +87,8 @@ function readGiftUrl_() {
   }
 
   var url = String(sheet.getRange(urlCell).getDisplayValue() || '').trim();
-  if (!url) {
-    return { error: 'empty', message: 'Gift URL is empty' };
+  if (!isHttpUrl_(url)) {
+    return { error: 'misconfigured', message: 'Set GIFT_URL in Script Properties (must be an https:// link)' };
   }
   return { url: url };
 }
@@ -130,8 +142,20 @@ function sendGiftEmail_(params) {
     'Love,\n' +
     'The Sosas';
 
+  var safeUrl = escapeHtml_(urlResult.url);
+  var htmlBody =
+    '<div style="font-family: -apple-system, BlinkMacSystemFont, \'Segoe UI\', sans-serif; color: #1f2a24; line-height: 1.6; max-width: 520px;">' +
+    '<p>Hi!</p>' +
+    '<p>Here is your gift: <strong>5 months of Gemini</strong>.</p>' +
+    '<p style="margin: 24px 0;">' +
+    '<a href="' + safeUrl + '" style="display: inline-block; background: #1f6b45; color: #ffffff; text-decoration: none; padding: 12px 22px; border-radius: 999px; font-weight: 600;">Claim your 5 months of Gemini</a>' +
+    '</p>' +
+    '<p style="font-size: 13px; color: #526158;">Or open this link directly:<br><a href="' + safeUrl + '">' + safeUrl + '</a></p>' +
+    '<p>Love,<br>The Sosas</p>' +
+    '</div>';
+
   try {
-    GmailApp.sendEmail(recipient, subject, body);
+    GmailApp.sendEmail(recipient, subject, body, { htmlBody: htmlBody });
   } catch (err) {
     return { error: 'send_failed', message: 'Could not send email. Try again later.' };
   }
