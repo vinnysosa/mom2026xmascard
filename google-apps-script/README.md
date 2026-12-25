@@ -62,7 +62,7 @@ Set `GIFT_CODE` in Script properties to the real redeem code.
 | `SHARED_SECRET` | No | If set, requests must include `?secret=…` (do **not** commit to git) |
 | `SHEET_NAME` | No | Default `Gift` |
 | `CELL` | No | Default `A1` |
-| `EMAIL_SUBJECT` | No | Default: `Your gift: 6 months of Google Gemini Pro` |
+| `EMAIL_SUBJECT` | No | Default: `Your gift: 3 Months of Gemini Pro` |
 
 **Passcode-only mode (recommended):** set `PASSCODE` and `RECIPIENT_EMAIL`; leave `SHARED_SECRET` unset. The card sends `?passcode=…` from `sessionStorage` after the gate.
 

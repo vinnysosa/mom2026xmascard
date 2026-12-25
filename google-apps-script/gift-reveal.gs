@@ -3,7 +3,7 @@
  * Deploy via google-apps-script/README.md
  * Never returns the redeem code in JSON responses.
  */
-var DEFAULT_SUBJECT = 'Your gift: 6 months of Google Gemini Pro';
+var DEFAULT_SUBJECT = 'Your gift: 3 Months of Gemini Pro';
 var RATE_LIMIT_SECONDS = 3600;
 
 function doGet(e) {
@@ -119,7 +119,7 @@ function sendGiftEmail_(params) {
   var subject = String(props.getProperty('EMAIL_SUBJECT') || '').trim() || DEFAULT_SUBJECT;
   var body =
     'Hi!\n\n' +
-    'Here is your Google Play gift card code for 6 months of Google Gemini Pro:\n\n' +
+    'Here is your Google Play gift card code for 3 months of Gemini Pro:\n\n' +
     codeResult.code +
     '\n\nRedeem it at https://play.google.com/redeem\n' +
     'Apply the balance toward your Google AI Pro / Google One plan.\n\n' +
