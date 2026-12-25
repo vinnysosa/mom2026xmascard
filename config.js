@@ -27,7 +27,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6250.png",
+      file: "IMG_6250.jpg",
       transition: "fade",
       captionMode: "overlay",
       stat: "Winter Kickoff",
@@ -36,7 +36,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6254.png",
+      file: "IMG_6254.jpg",
       transition: "slide-left",
       captionMode: "overlay",
       stat: "Springtime",
@@ -45,7 +45,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6257.png",
+      file: "IMG_6257.jpg",
       transition: "slide-up",
       captionMode: "separate",
       stat: "1 Published Author",
@@ -55,7 +55,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6255.png",
+      file: "IMG_6255.jpg",
       transition: "slide-right",
       captionMode: "overlay",
       stat: "Under the Lights",
@@ -65,7 +65,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6265.PNG",
+      file: "IMG_6265.jpg",
       transition: "flip-away",
       captionMode: "separate",
       stat: "~7,600+ Miles",
@@ -74,7 +74,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6261.PNG",
+      file: "IMG_6261.jpg",
       transition: "fade",
       captionMode: "overlay",
       stat: "Summer Adventures",
@@ -83,7 +83,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6260.PNG",
+      file: "IMG_6260.jpg",
       transition: "slide-up",
       captionMode: "overlay",
       stat: "Curtain Calls",
@@ -93,7 +93,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6268.PNG",
+      file: "IMG_6268.jpg",
       transition: "slide-left",
       captionMode: "overlay",
       stat: "Front Row Fans",
@@ -102,7 +102,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6269.PNG",
+      file: "IMG_6269.jpg",
       transition: "slide-down",
       captionMode: "overlay",
       stat: "1 New Workforce Member",
@@ -112,7 +112,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6270.PNG",
+      file: "IMG_6270.jpg",
       transition: "slide-right",
       captionMode: "overlay",
       stat: "Hands Up!",
@@ -121,7 +121,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6273.png",
+      file: "IMG_6273.jpg",
       transition: "flip-away",
       captionMode: "separate",
       stat: "1 Big Goodbye",
@@ -131,7 +131,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6272.PNG",
+      file: "IMG_6272.jpg",
       transition: "fade",
       captionMode: "overlay",
       stat: "Holiday Spirit",
@@ -141,7 +141,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6271.PNG",
+      file: "IMG_6271.jpg",
       transition: "slide-up",
       captionMode: "overlay",
       stat: "Merry Christmas!",
@@ -150,7 +150,7 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
-      file: "IMG_6252.png",
+      file: "IMG_6252.jpg",
       transition: "fade",
       captionMode: "separate",
       stat: "The Best Part",

@@ -25,11 +25,11 @@
   let currentIndex = 0;
   let isTransitioning = false;
   let transitionTimer = 0;
-  let transitionStartedAt = 0;
+  let pendingIndex = 0;
+  let finishCurrent = null;
   let coverOpened = false;
   let giftConfettiFired = false;
   let giftRevealInFlight = false;
-  const imageCache = new Map();
 
   function giftRevealConfig() {
     const gr = CARD_CONFIG.giftReveal;
@@ -172,18 +172,39 @@
     return `images/${file}`;
   }
 
-  function preloadImage(file) {
-    if (!file || imageCache.has(file)) return;
-    const img = new Image();
-    img.src = imagePath(file);
-    imageCache.set(file, img);
+  function slideImage(el) {
+    return el && el.querySelector(".photo-frame img");
   }
 
-  function preloadAdjacent(index) {
-    const next = expandedSlides[index + 1];
-    if (next?.file) preloadImage(next.file);
-    const prev = expandedSlides[index - 1];
-    if (prev?.file) preloadImage(prev.file);
+  function hydrateSlideImage(index, eager) {
+    const slide = expandedSlides[index];
+    const img = slideImage(slideElements[index]);
+    if (!img || !slide?.file) return;
+    const src = imagePath(slide.file);
+    img.decoding = "async";
+    img.loading = eager ? "eager" : "lazy";
+    if (img.getAttribute("src") !== src) img.src = src;
+  }
+
+  function dehydrateSlideImage(index) {
+    const el = slideElements[index];
+    const img = slideImage(el);
+    if (!img || !img.getAttribute("src")) return;
+    img.removeAttribute("src");
+    img.loading = "lazy";
+    el.querySelector(".photo-frame")?.classList.remove("is-ken-burns");
+  }
+
+  function syncVisibleImages(index) {
+    for (let i = 0; i < slideElements.length; i++) {
+      const dist = Math.abs(i - index);
+      if (dist <= 2) hydrateSlideImage(i, dist <= 1);
+      else dehydrateSlideImage(i);
+    }
+  }
+
+  function liveIndex() {
+    return isTransitioning ? pendingIndex : currentIndex;
   }
 
   function escapeHtml(str) {
@@ -244,8 +265,8 @@
       const img = document.createElement("img");
       img.alt = slide.headline || "A family photograph";
       img.decoding = "async";
-      img.loading = "eager";
-      img.src = imagePath(slide.file);
+      img.loading = "lazy";
+      img.dataset.src = imagePath(slide.file);
       const showPlaceholder = () => {
         try {
           img.remove();
@@ -256,19 +277,14 @@
           /* keep the frame empty rather than throwing mid-nav */
         }
       };
-      img.addEventListener(
-        "load",
-        () => {
+      img.addEventListener("load", () => {
+        const host = frame.closest(".slide");
+        if (host && host.classList.contains("is-active")) {
           frame.classList.add("is-ken-burns");
-        },
-        { once: true }
-      );
+        }
+      });
       img.addEventListener("error", showPlaceholder, { once: true });
       frame.appendChild(img);
-      if (img.complete) {
-        if (img.naturalWidth === 0) showPlaceholder();
-        else frame.classList.add("is-ken-burns");
-      }
     } else {
       frame.appendChild(createPlaceholder(slide, overlay));
     }
@@ -591,7 +607,7 @@
 
   function unlockTransition() {
     isTransitioning = false;
-    transitionStartedAt = 0;
+    finishCurrent = null;
     if (transitionTimer) {
       clearTimeout(transitionTimer);
       transitionTimer = 0;
@@ -600,10 +616,15 @@
   }
 
   function goTo(targetIndex) {
-    if (targetIndex < 0 || targetIndex >= slideElements.length || targetIndex === currentIndex) {
-      return;
-    }
+    if (targetIndex < 0 || targetIndex >= slideElements.length) return;
     if (currentIndex === 0 && !coverOpened && targetIndex > 0) return;
+    if (targetIndex === currentIndex && !isTransitioning) return;
+    if (isTransitioning && targetIndex === pendingIndex) return;
+
+    if (isTransitioning && typeof finishCurrent === "function") {
+      finishCurrent();
+    }
+    if (targetIndex === currentIndex) return;
 
     const outgoing = slideElements[currentIndex];
     const incoming = slideElements[targetIndex];
@@ -611,34 +632,41 @@
     const inSlide = expandedSlides[targetIndex];
     if (!outgoing || !incoming) return;
 
-    if (isTransitioning) {
-      if (transitionStartedAt && Date.now() - transitionStartedAt < TRANSITION_MS) return;
-      unlockTransition();
-    }
-
+    pendingIndex = targetIndex;
     isTransitioning = true;
-    transitionStartedAt = Date.now();
     updateChrome();
+    syncVisibleImages(targetIndex);
 
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
+      if (transitionTimer) {
+        clearTimeout(transitionTimer);
+        transitionTimer = 0;
+      }
       try {
         outgoing.classList.remove("is-exiting");
         TRANSITION_CLASSES.forEach((c) => {
           outgoing.classList.remove(c);
           incoming.classList.remove(c);
         });
+        incoming.classList.add("is-active");
+        incoming.setAttribute("aria-hidden", "false");
+        outgoing.classList.remove("is-active");
+        outgoing.setAttribute("aria-hidden", "true");
         currentIndex = targetIndex;
+        pendingIndex = targetIndex;
         updateProgressBar(currentIndex);
-        preloadAdjacent(currentIndex);
+        syncVisibleImages(currentIndex);
       } catch (_) {
         currentIndex = targetIndex;
+        pendingIndex = targetIndex;
       } finally {
         unlockTransition();
       }
     };
+    finishCurrent = finish;
 
     try {
       outgoing.classList.add("is-exiting");
@@ -650,6 +678,10 @@
       incoming.classList.add(transitionName(inSlide, "enter"));
       incoming.setAttribute("aria-hidden", "false");
 
+      if (reduceMotion) {
+        finish();
+        return;
+      }
       transitionTimer = setTimeout(finish, TRANSITION_MS);
     } catch (_) {
       try {
@@ -669,11 +701,10 @@
   }
 
   function updateNavButtons() {
-    const onCover = currentIndex === 0 && !coverOpened;
-    const onLast = currentIndex >= slideElements.length - 1;
-    // Keep Continue visible mid-card even if a transition lock sticks.
-    // Hiding it (opacity: 0) while isTransitioning made the card look frozen.
-    btnBack.disabled = currentIndex <= 0 || onCover;
+    const idx = liveIndex();
+    const onCover = idx === 0 && !coverOpened;
+    const onLast = idx >= slideElements.length - 1;
+    btnBack.disabled = idx <= 0 || onCover;
     btnNext.disabled = onCover || onLast;
     btnNext.textContent = glueCopy("Continue");
     if (pageHint) {
@@ -682,31 +713,28 @@
   }
 
   function updateChrome() {
-    const onCover = currentIndex === 0 && !coverOpened;
+    const idx = liveIndex();
+    const onCover = idx === 0 && !coverOpened;
     viewer.classList.toggle("is-cover", onCover);
     updateNavButtons();
   }
 
   function canTurnPages() {
     if (viewer.classList.contains("hidden")) return false;
-    if (isTransitioning) {
-      if (transitionStartedAt && Date.now() - transitionStartedAt < TRANSITION_MS) return false;
-      unlockTransition();
-    }
-    if (currentIndex === 0 && !coverOpened) return false;
-    const giftSlide = slideElements[currentIndex];
-    if (giftSlide?.dataset.giftState === "ready" && giftRevealInFlight) return false;
+    if (liveIndex() === 0 && !coverOpened) return false;
     return true;
   }
 
   function goForward() {
     if (!canTurnPages()) return;
-    if (currentIndex < slideElements.length - 1) goTo(currentIndex + 1);
+    const from = liveIndex();
+    if (from < slideElements.length - 1) goTo(from + 1);
   }
 
   function goBack() {
     if (!canTurnPages()) return;
-    if (currentIndex > 0) goTo(currentIndex - 1);
+    const from = liveIndex();
+    if (from > 0) goTo(from - 1);
   }
 
   function initSlides() {
@@ -727,14 +755,14 @@
         el.setAttribute("aria-hidden", "false");
       }
       slidesTrack.appendChild(el);
-      if (slide.file) preloadImage(slide.file);
       return el;
     });
     currentIndex = 0;
+    pendingIndex = 0;
     coverOpened = false;
     updateProgressBar(0);
     updateChrome();
-    preloadAdjacent(0);
+    syncVisibleImages(0);
   }
 
   function showViewer() {
@@ -832,7 +860,7 @@
     }
 
     function makeFlakes() {
-      const count = width < 720 ? 96 : 150;
+      const count = width < 720 ? 36 : 72;
       flakes = Array.from({ length: count }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,
@@ -858,8 +886,12 @@
         if (flake.x < -8) flake.x = width + 8;
         ctx.beginPath();
         ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, flake.opacity + 0.15)})`;
-        ctx.shadowColor = "rgba(90, 130, 115, 0.45)";
-        ctx.shadowBlur = 5;
+        if (width >= 720) {
+          ctx.shadowColor = "rgba(90, 130, 115, 0.45)";
+          ctx.shadowBlur = 5;
+        } else {
+          ctx.shadowBlur = 0;
+        }
         ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
         ctx.fill();
       }

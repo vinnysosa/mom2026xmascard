@@ -277,7 +277,6 @@ body {
   flex: 1;
   position: relative;
   overflow: hidden;
-  perspective: 1400px;
   touch-action: none;
   overscroll-behavior: none;
 }
@@ -297,7 +296,6 @@ body {
   padding: 3.2rem 1.35rem 5.4rem;
   opacity: 0;
   pointer-events: none;
-  will-change: transform, opacity;
   background: var(--snow);
 }
 
@@ -319,8 +317,6 @@ body {
 .slide.enter-slide-right { animation: enterSlideRight var(--transition-ms) var(--ease-film) forwards; }
 .slide.enter-flip-away {
   animation: enterFlipAway var(--transition-ms) var(--ease-film) forwards;
-  transform-style: preserve-3d;
-  backface-visibility: hidden;
 }
 
 .slide.exit-fade { animation: exitFade var(--transition-ms) var(--ease-film) forwards; }
@@ -330,8 +326,6 @@ body {
 .slide.exit-slide-right { animation: exitSlideRight var(--transition-ms) var(--ease-film) forwards; }
 .slide.exit-flip-away {
   animation: exitFlipAway var(--transition-ms) var(--ease-film) forwards;
-  transform-style: preserve-3d;
-  backface-visibility: hidden;
 }
 
 @keyframes enterFade { from { opacity: 0; } to { opacity: 1; } }
@@ -369,12 +363,12 @@ body {
   to { opacity: 0; transform: translate3d(42px, 0, 0); }
 }
 @keyframes enterFlipAway {
-  from { opacity: 0; transform: rotateY(-18deg) scale(0.96); }
+  from { opacity: 0; transform: scale(0.96); }
   to { opacity: 1; transform: none; }
 }
 @keyframes exitFlipAway {
   from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: rotateY(18deg) scale(0.96); }
+  to { opacity: 0; transform: scale(0.96); }
 }
 
 /* ——— Letter pages ——— */
@@ -956,11 +950,11 @@ body {
 
 /* ——— Quiet page turns ——— */
 .nav-controls {
-  position: absolute;
+  position: fixed;
   bottom: calc(var(--safe-bottom) + 0.7rem);
   left: 0.9rem;
   right: 0.9rem;
-  z-index: 25;
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -970,13 +964,17 @@ body {
 
 .page-turn {
   pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   border: 0;
   background: transparent;
   color: var(--pine-deep);
   font-family: var(--serif);
   font-style: italic;
   font-size: 0.98rem;
-  padding: 0.45rem 0.2rem;
+  padding: 0.7rem 0.55rem;
+  min-width: 4.5rem;
+  min-height: 2.75rem;
   cursor: pointer;
 }
 
