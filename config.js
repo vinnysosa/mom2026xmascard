@@ -121,6 +121,16 @@ const CARD_CONFIG = {
     },
     {
       type: "photo",
+      file: "IMG_6273.png",
+      transition: "flip-away",
+      captionMode: "separate",
+      stat: "1 Big Goodbye",
+      headline: "So Long, Betsy!",
+      caption:
+        "Saying a bittersweet farewell to our trusty Highlander after years of family road trips.",
+    },
+    {
+      type: "photo",
       file: "IMG_6272.PNG",
       transition: "fade",
       captionMode: "overlay",
