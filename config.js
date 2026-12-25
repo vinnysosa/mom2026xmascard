@@ -4,20 +4,18 @@ const CARD_CONFIG = {
   passcode: "1053",
   dedication: "For Mom",
   fromLine: "From Vinny and the family",
-  // giftReveal.url: deployed Apps Script /exec — validates passcode and emails the gift code (sendEmail).
+  // giftReveal.url: deployed Apps Script /exec — validates passcode and emails the gift link (sendEmail).
   // Paste your /exec URL here (ignore placeholder text until deploy). See README + google-apps-script/README.md.
   giftReveal: {
     url: "https://script.google.com/macros/s/AKfycby-l4naLjyHGBrQTEGzTDfTlmt4LEFoSGOr3U1MZWHJWN9gEizOO2dtq_VGBmlccagJrw/exec",
     usePasscode: true,
   },
   gift: {
-    successTitle: "3 Months of Gemini Pro",
-    successMessage: "Check your email for the gift card code!",
+    successTitle: "5 Months of Gemini",
+    successMessage: "Check your email for the gift link!",
     fallbackSuccessMessage:
-      "Your gift is 3 months of Gemini Pro. If the email hasn’t arrived yet, give it a few minutes — or ask Vinny and he’ll send the code along.",
-    redeemUrl: "https://play.google.com/redeem",
-    helperNote:
-      "Redeem to your Google Play balance to apply toward your Google AI Pro / Google One plan.",
+      "Your gift is 5 months of Gemini. If the email hasn’t arrived yet, give it a few minutes — or ask Vinny and he’ll send the link along.",
+    helperNote: "The gift link is in your email. Open it to claim 5 months of Gemini.",
   },
   slides: [
     {
@@ -175,7 +173,7 @@ const CARD_CONFIG = {
       transition: "flip-away",
       headline: "Making It Official for 2027",
       caption:
-        "You mentioned wishing you had a subscription for your favorite renovation buddy—so here's 3 months of Gemini Pro, on us!",
+        "You mentioned wishing you had a subscription for your favorite renovation buddy—so here's 5 months of Gemini, on us!",
     },
   ],
 };

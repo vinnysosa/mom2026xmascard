@@ -436,6 +436,31 @@ body {
   color: var(--ink-soft);
 }
 
+.gate-title,
+.gate-from,
+.cover-kicker,
+.cover-from,
+.slide-headline,
+.slide-stat,
+.gift-success-title,
+.gift-success-kicker,
+.envelope-letter-text,
+.photo-placeholder-title {
+  text-wrap: balance;
+}
+
+.gate-hint,
+.gate-error,
+.slide-caption,
+.gift-success-message,
+.gift-helper,
+.gift-error,
+.page-hint,
+.photo-placeholder-hint {
+  text-wrap: pretty;
+  hyphens: none;
+}
+
 .slide--text .slide-headline,
 .slide--typography .slide-headline {
   color: var(--pine-deep);

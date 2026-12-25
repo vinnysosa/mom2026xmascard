@@ -1,9 +1,9 @@
 /**
- * Web app: validate passcode and email the Play gift code via Gmail.
+ * Web app: validate passcode and email the gift link via Gmail.
  * Deploy via google-apps-script/README.md
- * Never returns the redeem code in JSON responses.
+ * Never returns the gift URL in JSON responses.
  */
-var DEFAULT_SUBJECT = 'Your gift: 3 Months of Gemini Pro';
+var DEFAULT_SUBJECT = 'Your gift: 5 Months of Gemini';
 var RATE_LIMIT_SECONDS = 3600;
 
 function doGet(e) {
@@ -49,31 +49,36 @@ function authorize_(params) {
   return { ok: true };
 }
 
-function readGiftCode_() {
+function readGiftUrl_() {
   var props = PropertiesService.getScriptProperties();
-  var fromProperty = String(props.getProperty('GIFT_CODE') || '').trim();
-  if (fromProperty) {
-    return { code: fromProperty };
+  var fromUrl = String(props.getProperty('GIFT_URL') || '').trim();
+  if (fromUrl) {
+    return { url: fromUrl };
+  }
+
+  var fromCode = String(props.getProperty('GIFT_CODE') || '').trim();
+  if (fromCode) {
+    return { url: fromCode };
   }
 
   var spreadsheetId = props.getProperty('SPREADSHEET_ID');
   if (!spreadsheetId) {
-    return { error: 'misconfigured', message: 'Set GIFT_CODE or SPREADSHEET_ID' };
+    return { error: 'misconfigured', message: 'Set GIFT_URL or GIFT_CODE' };
   }
 
   var sheetName = props.getProperty('SHEET_NAME') || 'Gift';
-  var codeCell = props.getProperty('CELL') || 'A1';
+  var urlCell = props.getProperty('CELL') || 'A1';
   var ss = SpreadsheetApp.openById(spreadsheetId);
   var sheet = ss.getSheetByName(sheetName);
   if (!sheet) {
     return { error: 'misconfigured', message: 'Sheet not found: ' + sheetName };
   }
 
-  var code = String(sheet.getRange(codeCell).getDisplayValue() || '').trim();
-  if (!code) {
-    return { error: 'empty', message: 'Gift code is empty' };
+  var url = String(sheet.getRange(urlCell).getDisplayValue() || '').trim();
+  if (!url) {
+    return { error: 'empty', message: 'Gift URL is empty' };
   }
-  return { code: code };
+  return { url: url };
 }
 
 function readRecipient_() {
@@ -111,18 +116,17 @@ function sendGiftEmail_(params) {
     return { error: 'rate_limited', message: 'Please wait before requesting another email.' };
   }
 
-  var codeResult = readGiftCode_();
-  if (codeResult.error) {
-    return codeResult;
+  var urlResult = readGiftUrl_();
+  if (urlResult.error) {
+    return urlResult;
   }
 
   var subject = String(props.getProperty('EMAIL_SUBJECT') || '').trim() || DEFAULT_SUBJECT;
   var body =
     'Hi!\n\n' +
-    'Here is your Google Play gift card code for 3 months of Gemini Pro:\n\n' +
-    codeResult.code +
-    '\n\nRedeem it at https://play.google.com/redeem\n' +
-    'Apply the balance toward your Google AI Pro / Google One plan.\n\n' +
+    'Here is your gift: 5 months of Gemini.\n\n' +
+    urlResult.url +
+    '\n\nOpen that link to claim it.\n\n' +
     'Love,\n' +
     'The Sosas';
 
@@ -139,6 +143,7 @@ function sendGiftEmail_(params) {
 function respond_(obj, callback) {
   var safe = Object.assign({}, obj);
   delete safe.code;
+  delete safe.url;
   var json = JSON.stringify(safe);
   if (callback) {
     var safeName = String(callback).replace(/[^\w$.]/g, '');

@@ -192,11 +192,38 @@
       .replace(/"/g, "&quot;");
   }
 
+  function glueCopy(str) {
+    let s = String(str || "");
+    if (!s) return s;
+    const phrases = [
+      "5 months of Gemini",
+      "5 Months of Gemini",
+      "gift link",
+      "Open my gift",
+      "Open the card",
+      "Open Card",
+      "For Mom",
+      "For you, Mom",
+      "family number",
+      "Merry Christmas, Mom",
+    ];
+    for (const phrase of phrases) {
+      const glued = phrase.replace(/ /g, "\u00A0");
+      s = s.split(phrase).join(glued);
+    }
+    s = s.replace(/ ([^\s]+(?:\u00A0[^\s]+)*)$/u, "\u00A0$1");
+    return s;
+  }
+
+  function formatCopy(str) {
+    return escapeHtml(glueCopy(str)).replace(/\u00A0/g, "&nbsp;");
+  }
+
   function letterSheet(slide) {
     let html = '<div class="letter-sheet">';
-    if (slide.stat) html += `<p class="slide-stat">${escapeHtml(slide.stat)}</p>`;
-    html += `<h2 class="slide-headline">${escapeHtml(slide.headline || "")}</h2>`;
-    if (slide.caption) html += `<p class="slide-caption">${escapeHtml(slide.caption)}</p>`;
+    if (slide.stat) html += `<p class="slide-stat">${formatCopy(slide.stat)}</p>`;
+    html += `<h2 class="slide-headline">${formatCopy(slide.headline || "")}</h2>`;
+    if (slide.caption) html += `<p class="slide-caption">${formatCopy(slide.caption)}</p>`;
     html += "</div>";
     return html;
   }
@@ -244,11 +271,11 @@
     const overlayEl = document.createElement("div");
     overlayEl.className = "photo-overlay";
     if (slide.stat) {
-      overlayEl.innerHTML += `<p class="slide-stat">${escapeHtml(slide.stat)}</p>`;
+      overlayEl.innerHTML += `<p class="slide-stat">${formatCopy(slide.stat)}</p>`;
     }
-    overlayEl.innerHTML += `<h2 class="slide-headline">${escapeHtml(slide.headline || "")}</h2>`;
+    overlayEl.innerHTML += `<h2 class="slide-headline">${formatCopy(slide.headline || "")}</h2>`;
     if (slide.caption) {
-      overlayEl.innerHTML += `<p class="slide-caption">${escapeHtml(slide.caption)}</p>`;
+      overlayEl.innerHTML += `<p class="slide-caption">${formatCopy(slide.caption)}</p>`;
     }
     return overlayEl;
   }
@@ -259,8 +286,8 @@
     const title = quiet ? "" : slide.headline || "A photograph from this year";
     el.innerHTML = `
       <div class="photo-placeholder-ornament" aria-hidden="true">❄</div>
-      ${title ? `<p class="photo-placeholder-title">${escapeHtml(title)}</p>` : ""}
-      <p class="photo-placeholder-hint">This frame is waiting for the picture.</p>
+      ${title ? `<p class="photo-placeholder-title">${formatCopy(title)}</p>` : ""}
+      <p class="photo-placeholder-hint">${formatCopy("This frame is waiting for the picture.")}</p>
     `;
     return el;
   }
@@ -285,7 +312,7 @@
 
     if (slide.type === "cover") {
       el.classList.add("slide--cover");
-      el.innerHTML = `<p class="cover-kicker">${escapeHtml(CARD_CONFIG.dedication || "For Mom")}</p>`;
+      el.innerHTML = `<p class="cover-kicker">${formatCopy(CARD_CONFIG.dedication || "For Mom")}</p>`;
       const env = document.createElement("div");
       env.className = "envelope";
       env.setAttribute("role", "button");
@@ -294,7 +321,7 @@
       env.innerHTML = `
         <div class="envelope-back"></div>
         <div class="envelope-letter">
-          <span class="envelope-letter-text">${escapeHtml(slide.headline)}</span>
+          <span class="envelope-letter-text">${formatCopy(slide.headline)}</span>
         </div>
         <div class="envelope-body"></div>
         <div class="envelope-flap"></div>
@@ -304,10 +331,10 @@
       const copy = document.createElement("div");
       copy.className = "cover-copy";
       copy.innerHTML = `
-        <h2 class="slide-headline">${escapeHtml(slide.headline)}</h2>
-        <p class="slide-caption">${escapeHtml(slide.caption)}</p>
-        <p class="cover-from">${escapeHtml(CARD_CONFIG.fromLine || "From Vinny and the family")}</p>
-        <button type="button" class="btn-open-card">Open Card</button>
+        <h2 class="slide-headline">${formatCopy(slide.headline)}</h2>
+        <p class="slide-caption">${formatCopy(slide.caption)}</p>
+        <p class="cover-from">${formatCopy(CARD_CONFIG.fromLine || "From Vinny and the family")}</p>
+        <button type="button" class="btn-open-card">${formatCopy("Open Card")}</button>
       `;
       el.appendChild(env);
       el.appendChild(copy);
@@ -341,22 +368,23 @@
         <div class="gift-stage" data-gift-stage>
           <div class="gift-panel gift-panel--ready" data-gift-panel="ready">
             ${presentMarkup()}
-            <h2 class="slide-headline">${escapeHtml(slide.headline)}</h2>
-            <p class="slide-caption">${escapeHtml(slide.caption)}</p>
+            <h2 class="slide-headline">${formatCopy(slide.headline)}</h2>
+            <p class="slide-caption">${formatCopy(slide.caption)}</p>
             <div class="gift-open-wrap">
-              <button type="button" class="btn-gift-open" data-gift-open>Open my gift</button>
+              <button type="button" class="btn-gift-open" data-gift-open>${formatCopy("Open my gift")}</button>
             </div>
             <p class="gift-error hidden" data-gift-error role="alert"></p>
           </div>
           <div class="gift-panel gift-panel--success hidden" data-gift-panel="success" aria-hidden="true">
-            <p class="gift-success-kicker">For you, Mom</p>
+            <p class="gift-success-kicker">${formatCopy("For you, Mom")}</p>
             ${presentMarkup()}
-            <h2 class="gift-success-title">${escapeHtml(gift.successTitle)}</h2>
-            <p class="gift-success-message">${escapeHtml(gift.successMessage)}</p>
-            <p class="gift-helper">
-              ${escapeHtml(gift.helperNote)}
-              <a href="${escapeHtml(gift.redeemUrl)}" target="_blank" rel="noopener noreferrer">play.google.com/redeem</a>
-            </p>
+            <h2 class="gift-success-title">${formatCopy(gift.successTitle)}</h2>
+            <p class="gift-success-message">${formatCopy(gift.successMessage)}</p>
+            ${
+              gift.helperNote
+                ? `<p class="gift-helper">${formatCopy(gift.helperNote)}</p>`
+                : ""
+            }
           </div>
         </div>
       `;
@@ -409,7 +437,7 @@
     if (btn) {
       btn.disabled = false;
       btn.classList.remove("is-loading");
-      btn.textContent = "Open my gift";
+      btn.textContent = glueCopy("Open my gift");
     }
   }
 
@@ -425,9 +453,11 @@
       const msgEl = successPanel.querySelector(".gift-success-message");
       const gift = CARD_CONFIG.gift || {};
       if (msgEl) {
-        msgEl.textContent = opts.fallback
-          ? gift.fallbackSuccessMessage || gift.successMessage
-          : gift.successMessage;
+        msgEl.textContent = glueCopy(
+          opts.fallback
+            ? gift.fallbackSuccessMessage || gift.successMessage
+            : gift.successMessage
+        );
       }
     }
     fireGiftConfetti();
@@ -437,14 +467,14 @@
     slideEl.querySelector("[data-gift-stage]")?.classList.remove("is-unwrapping", "is-open");
     const errEl = slideEl.querySelector("[data-gift-error]");
     if (errEl) {
-      errEl.textContent = message;
+      errEl.textContent = glueCopy(message);
       errEl.classList.remove("hidden");
     }
     const btn = slideEl.querySelector("[data-gift-open]");
     if (btn) {
       btn.disabled = false;
       btn.classList.remove("is-loading");
-      btn.textContent = "Try again";
+      btn.textContent = glueCopy("Try again");
     }
   }
 
@@ -472,7 +502,7 @@
     if (btn) {
       btn.disabled = true;
       btn.classList.add("is-loading");
-      btn.textContent = "Unwrapping…";
+      btn.textContent = glueCopy("Unwrapping…");
     }
 
     sendGiftEmail()
@@ -610,9 +640,9 @@
     const onLast = currentIndex >= slideElements.length - 1;
     btnBack.disabled = isTransitioning || currentIndex <= 0 || onCover;
     btnNext.disabled = isTransitioning || onCover || onLast;
-    btnNext.textContent = "Continue";
+    btnNext.textContent = glueCopy("Continue");
     if (pageHint) {
-      pageHint.textContent = onLast ? "Merry Christmas, Mom" : "Swipe, or continue";
+      pageHint.textContent = glueCopy(onLast ? "Merry Christmas, Mom" : "Swipe, or continue");
     }
   }
 
@@ -678,7 +708,7 @@
 
   function setGateBusy(busy) {
     gateSubmit.disabled = busy;
-    gateSubmit.textContent = busy ? "Opening…" : "Open the card";
+    gateSubmit.textContent = glueCopy(busy ? "Opening…" : "Open the card");
   }
 
   function initGate() {
@@ -720,8 +750,9 @@
             }
           })
           .catch(() => {
-            gateError.textContent =
-              "The card couldn’t be opened just now. Try that number once more?";
+            gateError.textContent = glueCopy(
+              "The card couldn’t be opened just now. Try that number once more?"
+            );
             gateError.classList.remove("hidden");
             gateInput.select();
           })
