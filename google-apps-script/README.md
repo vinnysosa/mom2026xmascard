@@ -57,7 +57,7 @@ Set `GIFT_CODE` in Script properties to the real redeem code.
 |----------|----------|------------------|
 | `RECIPIENT_EMAIL` | Yes | `mom@example.com` — Mom's inbox for the gift email (**do not commit real addresses to git**) |
 | `GIFT_CODE` | Yes\* | Play redeem code (\*or use `SPREADSHEET_ID` + sheet **A1** instead) |
-| `PASSCODE` | Yes (recommended) | e.g. `1053` — gate passcode; keep `passcode: null` in committed `config.js` |
+| `PASSCODE` | Yes (recommended) | e.g. `1053` — gate passcode. Keep the same value in `config.js` while `/exec` redirects to Google sign-in. |
 | `SPREADSHEET_ID` | No | If set, code is read from sheet **A1** when `GIFT_CODE` is empty |
 | `SHARED_SECRET` | No | If set, requests must include `?secret=…` (do **not** commit to git) |
 | `SHEET_NAME` | No | Default `Gift` |

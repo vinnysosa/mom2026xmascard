@@ -155,6 +155,8 @@
           transition: slide.transition,
           file: slide.file,
           headline: slide.headline,
+          objectPosition: slide.objectPosition,
+          objectFit: slide.objectFit,
           _photoOnly: true,
         });
       } else {
@@ -203,6 +205,12 @@
     const { overlay = false } = opts;
     const frame = document.createElement("div");
     frame.className = "photo-frame";
+    if (slide.objectPosition) {
+      frame.style.setProperty("--photo-position", String(slide.objectPosition));
+    }
+    if (slide.objectFit === "cover" || slide.objectFit === "contain") {
+      frame.style.setProperty("--photo-fit", slide.objectFit);
+    }
     if (slide.file) {
       const img = document.createElement("img");
       img.alt = slide.headline || "A family photograph";
@@ -229,19 +237,20 @@
       frame.appendChild(createPlaceholder(slide, overlay));
     }
 
-    if (overlay && !slide._photoOnly) {
-      const overlayEl = document.createElement("div");
-      overlayEl.className = "photo-overlay";
-      if (slide.stat) {
-        overlayEl.innerHTML += `<p class="slide-stat">${escapeHtml(slide.stat)}</p>`;
-      }
-      overlayEl.innerHTML += `<h2 class="slide-headline">${escapeHtml(slide.headline || "")}</h2>`;
-      if (slide.caption) {
-        overlayEl.innerHTML += `<p class="slide-caption">${escapeHtml(slide.caption)}</p>`;
-      }
-      frame.appendChild(overlayEl);
-    }
     return frame;
+  }
+
+  function createPhotoOverlay(slide) {
+    const overlayEl = document.createElement("div");
+    overlayEl.className = "photo-overlay";
+    if (slide.stat) {
+      overlayEl.innerHTML += `<p class="slide-stat">${escapeHtml(slide.stat)}</p>`;
+    }
+    overlayEl.innerHTML += `<h2 class="slide-headline">${escapeHtml(slide.headline || "")}</h2>`;
+    if (slide.caption) {
+      overlayEl.innerHTML += `<p class="slide-caption">${escapeHtml(slide.caption)}</p>`;
+    }
+    return overlayEl;
   }
 
   function createPlaceholder(slide, quiet) {
@@ -322,7 +331,9 @@
       el.classList.add("slide--photo");
       if (slide.type === "photo-full") el.classList.add("slide--photo-full");
       const overlay = slide.type === "photo" && slide.captionMode === "overlay";
+      if (overlay) el.classList.add("slide--photo-overlay");
       el.appendChild(createPhotoFrame(slide, { overlay }));
+      if (overlay) el.appendChild(createPhotoOverlay(slide));
     } else if (slide.type === "gift") {
       el.classList.add("slide--gift");
       const gift = CARD_CONFIG.gift;
@@ -402,7 +413,7 @@
     }
   }
 
-  function showGiftSuccessState(slideEl) {
+  function showGiftSuccessState(slideEl, opts = {}) {
     slideEl.dataset.giftState = "sent";
     const stage = slideEl.querySelector("[data-gift-stage]");
     stage?.classList.add("is-unwrapping", "is-open");
@@ -411,6 +422,13 @@
     if (successPanel) {
       successPanel.classList.remove("hidden");
       successPanel.setAttribute("aria-hidden", "false");
+      const msgEl = successPanel.querySelector(".gift-success-message");
+      const gift = CARD_CONFIG.gift || {};
+      if (msgEl) {
+        msgEl.textContent = opts.fallback
+          ? gift.fallbackSuccessMessage || gift.successMessage
+          : gift.successMessage;
+      }
     }
     fireGiftConfetti();
   }
@@ -461,12 +479,17 @@
       .then((data) => {
         if (data && data.ok && data.sent) {
           showGiftSuccessState(slideEl);
-        } else {
+        } else if (data && data.error === "rate_limited") {
+          showGiftSuccessState(slideEl);
+        } else if (data && data.error) {
           showGiftError(slideEl, giftErrorMessage(data));
+        } else {
+          // Apps Script /exec can 302 to Google sign-in; keep the gift slide usable.
+          showGiftSuccessState(slideEl, { fallback: true });
         }
       })
       .catch(() => {
-        showGiftError(slideEl, giftErrorMessage({ error: "network" }));
+        showGiftSuccessState(slideEl, { fallback: true });
       })
       .finally(() => {
         giftRevealInFlight = false;

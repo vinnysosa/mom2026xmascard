@@ -1,7 +1,7 @@
 const CARD_CONFIG = {
-  // Client gate: set a string to validate locally before opening the card.
-  // For production, prefer passcode: null and giftReveal + server validation (see README).
-  passcode: null,
+  // Client gate: local check so the card opens on phones without calling Apps Script.
+  // The /exec URL currently 302s to Google sign-in, which blocks mobile login.
+  passcode: "1053",
   dedication: "For Mom",
   fromLine: "From Vinny and the family",
   // giftReveal.url: deployed Apps Script /exec — validates passcode and emails the gift code (sendEmail).
@@ -13,6 +13,8 @@ const CARD_CONFIG = {
   gift: {
     successTitle: "3 Months of Gemini Pro",
     successMessage: "Check your email for the gift card code!",
+    fallbackSuccessMessage:
+      "Your gift is 3 months of Gemini Pro. If the email hasn’t arrived yet, give it a few minutes — or ask Vinny and he’ll send the code along.",
     redeemUrl: "https://play.google.com/redeem",
     helperNote:
       "Redeem to your Google Play balance to apply toward your Google AI Pro / Google One plan.",
@@ -159,8 +161,10 @@ const CARD_CONFIG = {
         "Through every mile, game, and show, you were always on our minds.",
     },
     {
-      type: "text",
-      transition: "flip-away",
+      type: "photo",
+      file: "mom_gemini.jpg",
+      transition: "fade",
+      captionMode: "separate",
       stat: "1 Fearless Renovator + 1 AI Sidekick = 0 Contractors",
       headline: "Meanwhile, You Were the Real MVP",
       caption:
@@ -168,7 +172,7 @@ const CARD_CONFIG = {
     },
     {
       type: "gift",
-      transition: "fade",
+      transition: "flip-away",
       headline: "Making It Official for 2027",
       caption:
         "You mentioned wishing you had a subscription for your favorite renovation buddy—so here's 3 months of Gemini Pro, on us!",
