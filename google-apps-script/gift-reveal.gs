@@ -17,6 +17,10 @@ function doGet(e) {
     return respond_({ ok: true }, e.parameter.callback);
   }
 
+  if (e.parameter.diag === '1') {
+    return respond_(diagnose_(e.parameter), e.parameter.callback);
+  }
+
   if (e.parameter.send === '1') {
     var sendResult = sendGiftEmail_(e.parameter);
     return respond_(sendResult, e.parameter.callback);
@@ -162,6 +166,40 @@ function sendGiftEmail_(params) {
 
   cache.put(rateKey, '1', RATE_LIMIT_SECONDS);
   return { ok: true, sent: true };
+}
+
+function maskEmail_(email) {
+  var s = String(email || '').trim();
+  var at = s.indexOf('@');
+  if (at <= 0) return s ? '(invalid)' : '';
+  return s.charAt(0) + '***@' + s.slice(at + 1);
+}
+
+function diagnose_(params) {
+  var props = PropertiesService.getScriptProperties();
+  var rawUrl = String(props.getProperty('GIFT_URL') || '').trim().replace(/^["']|["']$/g, '');
+  var rawCode = String(props.getProperty('GIFT_CODE') || '').trim().replace(/^["']|["']$/g, '');
+  var propRecipient = String(props.getProperty('RECIPIENT_EMAIL') || '').trim();
+  var recipient = readRecipient_();
+  var urlResult = readGiftUrl_();
+  var customSubject = String(props.getProperty('EMAIL_SUBJECT') || '').trim();
+  var rateKey = 'gift_send_v2_' + recipient.toLowerCase() + '_' + String((params && params.passcode) || 'anon');
+  var cache = CacheService.getScriptCache();
+  return {
+    ok: true,
+    hasGiftUrlProp: Boolean(rawUrl),
+    giftUrlPropValid: isHttpUrl_(rawUrl),
+    hasGiftCodeProp: Boolean(rawCode),
+    giftCodePropValid: isHttpUrl_(rawCode),
+    giftUrlResolved: !urlResult.error,
+    giftUrlError: urlResult.error ? urlResult.message : null,
+    hasSpreadsheetId: Boolean(props.getProperty('SPREADSHEET_ID')),
+    recipientSource: propRecipient ? 'property' : recipient ? 'sheet' : 'none',
+    recipientMasked: maskEmail_(recipient),
+    hasCustomSubject: Boolean(customSubject),
+    customSubjectMentions6: /6\s*month|six\s*month/i.test(customSubject),
+    rateLimited: Boolean(cache.get(rateKey)),
+  };
 }
 
 function respond_(obj, callback) {
