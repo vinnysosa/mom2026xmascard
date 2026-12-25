@@ -4,7 +4,7 @@
  * Never returns the gift URL in JSON responses.
  */
 var DEFAULT_SUBJECT = 'Your gift: 5 Months of Gemini';
-var RATE_LIMIT_SECONDS = 3600;
+var RATE_LIMIT_SECONDS = 60;
 
 function doGet(e) {
   e = e || { parameter: {} };
@@ -63,12 +63,12 @@ function escapeHtml_(str) {
 
 function readGiftUrl_() {
   var props = PropertiesService.getScriptProperties();
-  var fromUrl = String(props.getProperty('GIFT_URL') || '').trim();
+  var fromUrl = String(props.getProperty('GIFT_URL') || '').trim().replace(/^["']|["']$/g, '');
   if (isHttpUrl_(fromUrl)) {
     return { url: fromUrl };
   }
 
-  var fromCode = String(props.getProperty('GIFT_CODE') || '').trim();
+  var fromCode = String(props.getProperty('GIFT_CODE') || '').trim().replace(/^["']|["']$/g, '');
   if (isHttpUrl_(fromCode)) {
     return { url: fromCode };
   }
@@ -122,10 +122,10 @@ function sendGiftEmail_(params) {
     return { error: 'misconfigured', message: 'Set RECIPIENT_EMAIL or Gift!B1' };
   }
 
-  var rateKey = 'gift_send_' + String(params.passcode || 'anon');
+  var rateKey = 'gift_send_v2_' + recipient.toLowerCase() + '_' + String(params.passcode || 'anon');
   var cache = CacheService.getScriptCache();
   if (cache.get(rateKey)) {
-    return { error: 'rate_limited', message: 'Please wait before requesting another email.' };
+    return { error: 'rate_limited', message: 'Please wait a minute before requesting another email.' };
   }
 
   var urlResult = readGiftUrl_();
