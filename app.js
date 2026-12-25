@@ -25,6 +25,7 @@
   let currentIndex = 0;
   let isTransitioning = false;
   let transitionTimer = 0;
+  let transitionStartedAt = 0;
   let coverOpened = false;
   let giftConfettiFired = false;
   let giftRevealInFlight = false;
@@ -140,7 +141,8 @@
 
   function expandSlides(slides) {
     const out = [];
-    for (const slide of slides) {
+    for (const slide of slides || []) {
+      if (!slide) continue;
       if (slide.type === "photo" && slide.captionMode === "separate") {
         out.push({
           type: "typography",
@@ -244,6 +246,16 @@
       img.decoding = "async";
       img.loading = "eager";
       img.src = imagePath(slide.file);
+      const showPlaceholder = () => {
+        try {
+          img.remove();
+          if (!frame.querySelector(".photo-placeholder")) {
+            frame.appendChild(createPlaceholder(slide, overlay));
+          }
+        } catch (_) {
+          /* keep the frame empty rather than throwing mid-nav */
+        }
+      };
       img.addEventListener(
         "load",
         () => {
@@ -251,15 +263,12 @@
         },
         { once: true }
       );
-      img.addEventListener(
-        "error",
-        () => {
-          img.remove();
-          frame.appendChild(createPlaceholder(slide, overlay));
-        },
-        { once: true }
-      );
+      img.addEventListener("error", showPlaceholder, { once: true });
       frame.appendChild(img);
+      if (img.complete) {
+        if (img.naturalWidth === 0) showPlaceholder();
+        else frame.classList.add("is-ken-burns");
+      }
     } else {
       frame.appendChild(createPlaceholder(slide, overlay));
     }
@@ -388,7 +397,7 @@
           </div>
         </div>
       `;
-      el.querySelector("[data-gift-open]").addEventListener("click", () => handleOpenGift(el));
+      el.querySelector("[data-gift-open]")?.addEventListener("click", () => handleOpenGift(el));
       el.dataset.giftState = "ready";
     }
 
@@ -582,6 +591,7 @@
 
   function unlockTransition() {
     isTransitioning = false;
+    transitionStartedAt = 0;
     if (transitionTimer) {
       clearTimeout(transitionTimer);
       transitionTimer = 0;
@@ -590,34 +600,30 @@
   }
 
   function goTo(targetIndex) {
-    if (
-      isTransitioning ||
-      targetIndex < 0 ||
-      targetIndex >= slideElements.length ||
-      targetIndex === currentIndex
-    ) {
+    if (targetIndex < 0 || targetIndex >= slideElements.length || targetIndex === currentIndex) {
       return;
     }
     if (currentIndex === 0 && !coverOpened && targetIndex > 0) return;
-
-    isTransitioning = true;
-    updateChrome();
 
     const outgoing = slideElements[currentIndex];
     const incoming = slideElements[targetIndex];
     const outSlide = expandedSlides[currentIndex];
     const inSlide = expandedSlides[targetIndex];
+    if (!outgoing || !incoming) return;
 
-    outgoing.classList.add("is-exiting");
-    outgoing.classList.remove("is-active");
-    outgoing.classList.add(transitionName(outSlide, "exit"));
-    outgoing.setAttribute("aria-hidden", "true");
+    if (isTransitioning) {
+      if (transitionStartedAt && Date.now() - transitionStartedAt < TRANSITION_MS) return;
+      unlockTransition();
+    }
 
-    incoming.classList.add("is-active");
-    incoming.classList.add(transitionName(inSlide, "enter"));
-    incoming.setAttribute("aria-hidden", "false");
+    isTransitioning = true;
+    transitionStartedAt = Date.now();
+    updateChrome();
 
+    let finished = false;
     const finish = () => {
+      if (finished) return;
+      finished = true;
       try {
         outgoing.classList.remove("is-exiting");
         TRANSITION_CLASSES.forEach((c) => {
@@ -627,19 +633,48 @@
         currentIndex = targetIndex;
         updateProgressBar(currentIndex);
         preloadAdjacent(currentIndex);
+      } catch (_) {
+        currentIndex = targetIndex;
       } finally {
         unlockTransition();
       }
     };
 
-    transitionTimer = setTimeout(finish, TRANSITION_MS);
+    try {
+      outgoing.classList.add("is-exiting");
+      outgoing.classList.remove("is-active");
+      outgoing.classList.add(transitionName(outSlide, "exit"));
+      outgoing.setAttribute("aria-hidden", "true");
+
+      incoming.classList.add("is-active");
+      incoming.classList.add(transitionName(inSlide, "enter"));
+      incoming.setAttribute("aria-hidden", "false");
+
+      transitionTimer = setTimeout(finish, TRANSITION_MS);
+    } catch (_) {
+      try {
+        incoming.classList.add("is-active");
+        incoming.setAttribute("aria-hidden", "false");
+        outgoing.classList.remove("is-active", "is-exiting");
+        outgoing.setAttribute("aria-hidden", "true");
+        TRANSITION_CLASSES.forEach((c) => {
+          outgoing.classList.remove(c);
+          incoming.classList.remove(c);
+        });
+      } catch (__) {
+        /* snap even if classList fails */
+      }
+      finish();
+    }
   }
 
   function updateNavButtons() {
     const onCover = currentIndex === 0 && !coverOpened;
     const onLast = currentIndex >= slideElements.length - 1;
-    btnBack.disabled = isTransitioning || currentIndex <= 0 || onCover;
-    btnNext.disabled = isTransitioning || onCover || onLast;
+    // Keep Continue visible mid-card even if a transition lock sticks.
+    // Hiding it (opacity: 0) while isTransitioning made the card look frozen.
+    btnBack.disabled = currentIndex <= 0 || onCover;
+    btnNext.disabled = onCover || onLast;
     btnNext.textContent = glueCopy("Continue");
     if (pageHint) {
       pageHint.textContent = glueCopy(onLast ? "Merry Christmas, Mom" : "Swipe, or continue");
@@ -654,7 +689,10 @@
 
   function canTurnPages() {
     if (viewer.classList.contains("hidden")) return false;
-    if (isTransitioning) return false;
+    if (isTransitioning) {
+      if (transitionStartedAt && Date.now() - transitionStartedAt < TRANSITION_MS) return false;
+      unlockTransition();
+    }
     if (currentIndex === 0 && !coverOpened) return false;
     const giftSlide = slideElements[currentIndex];
     if (giftSlide?.dataset.giftState === "ready" && giftRevealInFlight) return false;
@@ -676,7 +714,14 @@
     buildProgressBar(expandedSlides.length);
     slidesTrack.innerHTML = "";
     slideElements = expandedSlides.map((slide, i) => {
-      const el = buildSlideElement(slide, i);
+      let el;
+      try {
+        el = buildSlideElement(slide, i);
+      } catch (_) {
+        el = document.createElement("article");
+        el.className = "slide";
+        el.dataset.index = String(i);
+      }
       if (i === 0) {
         el.classList.add("is-active");
         el.setAttribute("aria-hidden", "false");
